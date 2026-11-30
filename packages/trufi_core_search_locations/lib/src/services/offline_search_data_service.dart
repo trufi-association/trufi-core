@@ -52,7 +52,8 @@ class OfflineSearchDataService
   /// the index's order nor on the sort (#1054): the streets with a word equal
   /// to each query word, then those where a query word only starts a word
   /// ("1" in "Calle 100"), then those that only contain it ("ica" in
-  /// "Arica"); inside each, the type class ([streetTypeRanks]), then — with a
+  /// "Arica"); inside each, the type class ([streetTypeRanks]), the names
+  /// with the type word typed ("carretera" before "avenida"), then — with a
   /// [focus] — the street named like the query before one only known by it
   /// and the nearest one, or without it the best text match, the street named
   /// like the query before one only known by it, and the one with more
@@ -65,7 +66,8 @@ class OfflineSearchDataService
   final List<String> junctionSeparators;
 
   /// A point of the city (its centre, say). Among streets of the same match
-  /// quality, type class and name kind, the nearest to it comes first;
+  /// quality, type class, type word and name kind, the nearest to it comes
+  /// first;
   /// without it, the text rank decides (the street named like the query
   /// first), then the one with more corners.
   final LatLng? focus;
@@ -356,9 +358,14 @@ class _Query {
       name.hasType && name.typeClass == parsed.typeClass;
 
   /// 0 when [name] has the type word typed or an abbreviation of it ("jr" and
-  /// "jiron"), 1 otherwise. Orders names of one class; 0 for an untyped query.
+  /// "jiron") in the same class ("calle" is no "callejon"), 1 otherwise.
+  /// Orders names of one class; 0 for an untyped query.
   int typeWordRank(_ParsedName name) =>
-      !isTyped || _sameType(parsed.typeWords, name.typeWords) ? 0 : 1;
+      !isTyped ||
+          (_isOfTypedClass(name) &&
+              _sameType(parsed.typeWords, name.typeWords))
+      ? 0
+      : 1;
 
   /// A query with no word after its type. Only a type ("av") matches the
   /// names with that type or an abbreviation of it ("Av. Grau"), and still

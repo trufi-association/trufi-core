@@ -91,7 +91,7 @@ void main() {
     });
   });
 
-  group('R10: a query of only a type word matches the whole class', () {
+  group('R10: a query of only a type word matches its type and the names with that word', () {
     test('"av" ranks "Avenida Grande" (50 corners) over "Av. Chica"', () async {
       final names = await _namesFor('av', {
         'chica': _S('Av. Chica', corners: 1),

@@ -288,6 +288,32 @@ void main() {
       }, limit: 3);
       expect(refs, ['c26', 'c26a']);
     });
+
+    test('"callejon" finds the callejones, not the calles', () async {
+      final refs = await _refsFor('callejon', {
+        'sucre': _S('Calle Sucre', corners: 9),
+        'jordan': _S('Calle Jordán', corners: 8),
+        'cx': _S('Callejón Ayacucho', corners: 1),
+      }, limit: 2);
+      expect(refs, ['cx']);
+    });
+
+    test('"av" alone finds the avenidas, not the alamedas of its class',
+        () async {
+      final refs = await _refsFor('av', {
+        'alameda': _S('Alameda Los Pinos', corners: 9),
+        'avy': _S('Av. Sucre', corners: 1),
+      });
+      expect(refs, ['avy']);
+    });
+
+    test('"jr sucre" puts the jirón before the calle of its class', () async {
+      final refs = await _refsFor('jr sucre', {
+        'calle': _S('Calle Sucre', corners: 9),
+        'jiron': _S('Jirón Sucre', corners: 1),
+      });
+      expect(refs, ['jiron', 'calle']);
+    });
   });
 
   group('names with no Spanish type keep today\'s order', () {
