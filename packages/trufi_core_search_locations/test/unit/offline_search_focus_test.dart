@@ -199,4 +199,30 @@ void main() {
       expect(refs, ['far', 'near']);
     });
   });
+
+  group('a query with a type, with the focus', () {
+    test('"malecon" finds only the malecones, though avenues are nearer',
+        () async {
+      final refs = await _refsFor('malecon', {
+        'av1': _S('Avenida Grau', corners: 5),
+        'av2': _S('Avenida Brasil', corners: 5),
+        'malecon': _S(
+          'Malecón Cisneros',
+          corners: 1,
+          lat: -12.12,
+          lon: -77.03,
+        ),
+      }, focus: _cercado);
+      expect(refs, ['malecon']);
+    });
+
+    test('"carretera central": the carretera before the nearer avenue',
+        () async {
+      final refs = await _refsFor('carretera central', {
+        'avc': _S('Avenida Central', lat: -12.0059, lon: -77.0493),
+        'carc': _S('Carretera Central', lat: -12.04, lon: -76.98),
+      }, focus: LatLng(-12.04583, -77.03056));
+      expect(refs, ['carc', 'avc']);
+    });
+  });
 }

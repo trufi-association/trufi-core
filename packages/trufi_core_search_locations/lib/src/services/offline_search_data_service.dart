@@ -73,10 +73,10 @@ class OfflineSearchDataService
   /// Street types by class, in any case and with or without accents: index 0
   /// is listed first, the last class last. A name with no listed type counts
   /// as the class at index 1 (where "calle" sits in the default). A query
-  /// that starts with a type ("avenida grau") finds the streets of that
-  /// class, and also the names that contain every word of it, the type as a
+  /// that starts with a type ("avenida grau") finds the streets with a type
+  /// of that class, and also the names that contain every word of it, the type as a
   /// whole word ("Avenida Calle 26" for "calle 26"). A query of only a type
-  /// ("av") finds every street of that class.
+  /// ("av") finds the streets with that type or an abbreviation of it.
   /// Defaults to Spanish; another language simply never matches a type.
   final List<List<String>> streetTypeRanks;
 
@@ -243,9 +243,15 @@ class _ParsedName {
   final List<String> words;
   final List<String> baseWords;
 
+  /// The words of the type at the start ("via expresa"); empty when untyped.
+  final List<String> typeWords;
+
   _ParsedName(this.normalized, this.typeClass, this.base)
     : words = _wordsOf(normalized),
-      baseWords = _wordsOf(base);
+      baseWords = _wordsOf(base),
+      typeWords = _wordsOf(
+        normalized.substring(0, normalized.length - base.length),
+      );
 
   bool get hasType => base != normalized;
 }
@@ -311,21 +317,11 @@ class _StreetTypes {
 class _Query {
   final _ParsedName parsed;
 
-  /// The query starts with a street type: its words match only names of that
-  /// class, unless the whole name contains them.
+  /// The query starts with a street type: its words match only typed names
+  /// of that class, unless the whole name contains them.
   final bool isTyped;
 
-  /// The words of the typed type ("via expresa"); empty when untyped.
-  final List<String> typeWords;
-
-  _Query._(this.parsed)
-    : isTyped = parsed.base != parsed.normalized,
-      typeWords = _wordsOf(
-        parsed.normalized.substring(
-          0,
-          parsed.normalized.length - parsed.base.length,
-        ),
-      );
+  _Query._(this.parsed) : isTyped = parsed.hasType;
 
   factory _Query(_StreetTypes types, String normalized) =>
       _Query._(types.parse(normalized));
@@ -341,7 +337,7 @@ class _Query {
   /// [substringMatch], or null.
   int? matchGroup(_ParsedName name) {
     if (parsed.baseWords.isEmpty) return _matchWithoutWords(name);
-    final sameClass = !isTyped || name.typeClass == parsed.typeClass;
+    final sameClass = !isTyped || _isOfTypedClass(name);
     var best = sameClass ? _wordMatch(parsed.baseWords, name.baseWords) : null;
     if (best != wholeWordMatch) {
       final full = _fullNameMatch(name);
@@ -354,12 +350,23 @@ class _Query {
     return null;
   }
 
-  /// A query with no word after its type. Only a type ("av") matches its
-  /// whole class, and still any name with that word ("Circunvalación" is a
-  /// type and a name); only punctuation ("-") is plain text in the name.
+  /// A name with a listed type of the typed class; an untyped name is no
+  /// "Calle" however its class is counted.
+  bool _isOfTypedClass(_ParsedName name) =>
+      name.hasType && name.typeClass == parsed.typeClass;
+
+  /// 0 when [name] has the type word typed or an abbreviation of it ("jr" and
+  /// "jiron"), 1 otherwise. Orders names of one class; 0 for an untyped query.
+  int typeWordRank(_ParsedName name) =>
+      !isTyped || _sameType(parsed.typeWords, name.typeWords) ? 0 : 1;
+
+  /// A query with no word after its type. Only a type ("av") matches the
+  /// names with that type or an abbreviation of it ("Av. Grau"), and still
+  /// any name with that word ("Circunvalación" is a type and a name); only
+  /// punctuation ("-") is plain text in the name.
   int? _matchWithoutWords(_ParsedName name) {
     if (parsed.base.isEmpty) {
-      if (name.typeClass == parsed.typeClass) return wholeWordMatch;
+      if (typeWordRank(name) == 0) return wholeWordMatch;
       final byWord = _wordMatch(parsed.words, name.words);
       if (byWord != null) return byWord;
     }
@@ -370,8 +377,30 @@ class _Query {
   /// must find its type word whole ("calle" is no "Callejón").
   int? _fullNameMatch(_ParsedName name) {
     if (!isTyped) return _wordMatch(parsed.words, name.words);
-    if (_wordMatch(typeWords, name.words) != wholeWordMatch) return null;
+    if (_wordMatch(parsed.typeWords, name.words) != wholeWordMatch) return null;
     return _wordMatch(parsed.baseWords, name.words);
+  }
+
+  /// Equal words, or one the abbreviation of the other: its letters, in
+  /// order, from the same first letter.
+  static bool _sameType(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final (short, long) = a[i].length <= b[i].length
+          ? (a[i], b[i])
+          : (b[i], a[i]);
+      if (!_isAbbreviation(short, long)) return false;
+    }
+    return true;
+  }
+
+  static bool _isAbbreviation(String short, String long) {
+    if (short.isEmpty || short[0] != long[0]) return false;
+    var next = 0;
+    for (var i = 0; i < long.length && next < short.length; i++) {
+      if (long[i] == short[next]) next++;
+    }
+    return next == short.length;
   }
 
   /// Every query word equals a word of the name.
@@ -450,6 +479,9 @@ class _Match {
   /// Lowest type class among the names that match in [group].
   final int typeClass;
 
+  /// Lowest [_Query.typeWordRank] among the names that match in [group].
+  final int typeWordRank;
+
   /// 0 when the street's own name matches in [group], 1 when only an
   /// alternative name does.
   final int nameKind;
@@ -458,7 +490,14 @@ class _Match {
   /// query, only an alternative name is, starts with it, contains it.
   final int tier;
 
-  _Match._(this.street, this.group, this.typeClass, this.nameKind, this.tier);
+  _Match._(
+    this.street,
+    this.group,
+    this.typeClass,
+    this.typeWordRank,
+    this.nameKind,
+    this.tier,
+  );
 
   /// Null when [street] does not answer [query].
   static _Match? of(_Street street, _Query query) {
@@ -466,14 +505,17 @@ class _Match {
     final mainGroup = query.matchGroup(street.parsedName);
     var group = mainGroup;
     var typeClass = street.parsedName.typeClass;
+    var typeWordRank = query.typeWordRank(street.parsedName);
     for (final name in street.parsedAlternativeNames) {
       final alternativeGroup = query.matchGroup(name);
       if (alternativeGroup == null) continue;
       if (group == null || alternativeGroup < group) {
         group = alternativeGroup;
         typeClass = name.typeClass;
+        typeWordRank = query.typeWordRank(name);
       } else if (alternativeGroup == group) {
         typeClass = math.min(typeClass, name.typeClass);
+        typeWordRank = math.min(typeWordRank, query.typeWordRank(name));
       }
     }
     if (group == null) return null;
@@ -481,6 +523,7 @@ class _Match {
       street,
       group,
       typeClass,
+      typeWordRank,
       mainGroup == group ? 0 : 1,
       _tierOf(street, query),
     );
@@ -605,7 +648,8 @@ class _SearchData {
   /// The match quality decides first, so an exact "Ica" is never pushed out
   /// by the eighty streets that only contain it ("Arica"). Inside a group
   /// the type class comes next, so a jirón never takes the place of an
-  /// avenue with the same name. With a focus the street named by the query
+  /// avenue with the same name, then the type word typed ("carretera central"
+  /// before "Avenida Central"). With a focus the street named by the query
   /// comes before one only known by it, then the nearest. Without one, the
   /// best text match first (the main name equal to the query, then an
   /// alternative name equal to it, then the rest), then the main name
@@ -623,6 +667,8 @@ class _SearchData {
     if (byGroup != 0) return byGroup;
     final byClass = a.typeClass.compareTo(b.typeClass);
     if (byClass != 0) return byClass;
+    final byTypeWord = a.typeWordRank.compareTo(b.typeWordRank);
+    if (byTypeWord != 0) return byTypeWord;
     final aDistance = a.street.distanceToFocus;
     final bDistance = b.street.distanceToFocus;
     if (aDistance != null && bDistance != null) {

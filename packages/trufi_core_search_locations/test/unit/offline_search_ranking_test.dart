@@ -266,6 +266,30 @@ void main() {
     });
   });
 
+  group('a query with a type finds only names of that type', () {
+    test('"calle" alone finds the calles, not untyped names with more corners',
+        () async {
+      final refs = await _refsFor('calle', {
+        'plaza': _S('Plaza Constitución', corners: 9),
+        'puente': _S('Puente Quillacollo', corners: 8),
+        'sucre': _S('Calle Sucre', corners: 3),
+        'jordan': _S('Calle Jordán', corners: 2),
+      });
+      expect(refs, ['sucre', 'jordan']);
+    });
+
+    test('"calle 26" leaves out "Carrera 26", which is another road',
+        () async {
+      final refs = await _refsFor('calle 26', {
+        'c26': _S('Calle 26', corners: 5),
+        'k26': _S('Carrera 26', corners: 5),
+        'k26b': _S('Carrera 26 Bis', corners: 4),
+        'c26a': _S('Calle 26A', corners: 3),
+      }, limit: 3);
+      expect(refs, ['c26', 'c26a']);
+    });
+  });
+
   group('names with no Spanish type keep today\'s order', () {
     test('Arabic names', () async {
       final refs = await _refsFor('الملك', {
