@@ -78,7 +78,8 @@ class OfflineSearchDataService
   /// that starts with a type ("avenida grau") finds the streets with a type
   /// of that class, and also the names that contain every word of it, the type as a
   /// whole word ("Avenida Calle 26" for "calle 26"). A query of only a type
-  /// ("av") finds the streets with that type or an abbreviation of it.
+  /// ("av") finds the streets with that type or an abbreviation of it, then
+  /// the names with a word that is or starts with it.
   /// Defaults to Spanish; another language simply never matches a type.
   final List<List<String>> streetTypeRanks;
 
@@ -359,7 +360,8 @@ class _Query {
 
   /// 0 when [name] has the type word typed or an abbreviation of it ("jr" and
   /// "jiron") in the same class ("calle" is no "callejon"), 1 otherwise.
-  /// Orders names of one class; 0 for an untyped query.
+  /// Orders names of one class, and decides which names a query of only a
+  /// type matches ([_matchWithoutWords]); 0 for an untyped query.
   int typeWordRank(_ParsedName name) =>
       !isTyped ||
           (_isOfTypedClass(name) &&
@@ -368,8 +370,9 @@ class _Query {
       : 1;
 
   /// A query with no word after its type. Only a type ("av") matches the
-  /// names with that type or an abbreviation of it ("Av. Grau"), and still
-  /// any name with that word ("Circunvalación" is a type and a name); only
+  /// names with that type or an abbreviation of it ("Av. Grau"), and after
+  /// them any name with a word that is or starts with it ("Circunvalación"
+  /// is a type and a name; "calle" still lists a "Callejón" last); only
   /// punctuation ("-") is plain text in the name.
   int? _matchWithoutWords(_ParsedName name) {
     if (parsed.base.isEmpty) {

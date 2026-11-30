@@ -266,7 +266,7 @@ void main() {
     });
   });
 
-  group('a query with a type finds only names of that type', () {
+  group('a query with a type finds names of its class, its own type first', () {
     test('"calle" alone finds the calles, not untyped names with more corners',
         () async {
       final refs = await _refsFor('calle', {
