@@ -63,16 +63,23 @@ void main() {
       await _pump(
         tester,
         _route(longName: null, headsign: 'Villa El Salvador'),
+        directionLabel: 'Ensenada → Villa El Salvador',
       );
 
       expect(find.text('Villa El Salvador'), findsOneWidget);
+      expect(find.text('Ensenada → Villa El Salvador'), findsNothing);
       expect(find.byIcon(Icons.route_rounded), findsNothing);
     });
 
     testWidgets('AC6: empty longName -> still no subtitle', (tester) async {
-      await _pump(tester, _route(longName: '', headsign: 'Ensenada'));
+      await _pump(
+        tester,
+        _route(longName: '', headsign: 'Ensenada'),
+        directionLabel: 'Ensenada → Villa El Salvador',
+      );
 
       expect(find.text('Ensenada'), findsOneWidget);
+      expect(find.text('Ensenada → Villa El Salvador'), findsNothing);
       expect(find.byIcon(Icons.route_rounded), findsNothing);
     });
   });

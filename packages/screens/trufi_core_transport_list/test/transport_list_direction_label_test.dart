@@ -184,6 +184,36 @@ void main() {
       expect(find.text('Minka → Jicamarca'), findsNothing);
     });
 
+    testWidgets('AC5: base filter hides the sibling (headsign not in the long '
+        'name): the remaining card still reads "other → own"', (tester) async {
+      const longName = 'Ensenada (Puente Piedra) – Villa El Salvador';
+      final provider = _FakeProvider([
+        _pattern(
+          id: '1185:0',
+          shortName: '1185',
+          longName: longName,
+          directionId: 0,
+          headsign: 'Grifo 70',
+        ),
+        _pattern(
+          id: '1185:1',
+          shortName: '1185',
+          longName: longName,
+          directionId: 1,
+          headsign: 'Paradero V.E.S.',
+        ),
+      ]);
+      await _pump(tester, provider);
+      expect(find.byType(TransportTile), findsNWidgets(2));
+
+      await tester.enterText(find.byType(TextField), 'grifo');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TransportTile), findsOneWidget);
+      expect(find.text('Paradero V.E.S. → Grifo 70'), findsOneWidget);
+      expect(find.text('Grifo 70 → Paradero V.E.S.'), findsNothing);
+    });
+
     testWidgets('AC5 negative: a route whose sibling is absent from the whole '
         'feed gets no label even when visible', (tester) async {
       await _pump(tester, _FakeProvider([_minka()]));

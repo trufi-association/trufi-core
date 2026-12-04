@@ -42,8 +42,46 @@ void main() {
 
       final labels = directionLabels([ida, vuelta]);
 
-      expect(labels[ida], 'Ensenada → Villa El Salvador');
-      expect(labels[vuelta], 'Villa El Salvador → Ensenada');
+      expect(labels[ida.id], 'Ensenada → Villa El Salvador');
+      expect(labels[vuelta.id], 'Villa El Salvador → Ensenada');
+      expect(labels.length, 2);
+    });
+
+    test('AC1: Latin headsigns use exactly U+2192 RIGHT ARROW with one space '
+        'each side', () {
+      final ida = _ida();
+      final vuelta = _vuelta();
+
+      final labels = directionLabels([ida, vuelta]);
+
+      expect(labels[ida.id], 'Ensenada → Villa El Salvador');
+      expect(labels[vuelta.id], 'Villa El Salvador → Ensenada');
+      expect(labels[ida.id], isNot(contains('←')));
+    });
+
+    test('AC1 RTL: Arabic headsigns use a left arrow', () {
+      const longName = 'صنعاء ⟵ الحديدة';
+      final dir0 = _pattern(
+        id: '3:0',
+        agency: 'النقل',
+        shortName: '3',
+        longName: longName,
+        directionId: 0,
+        headsign: 'الحديدة',
+      );
+      final dir1 = _pattern(
+        id: '3:1',
+        agency: 'النقل',
+        shortName: '3',
+        longName: longName,
+        directionId: 1,
+        headsign: 'صنعاء',
+      );
+
+      final labels = directionLabels([dir0, dir1]);
+
+      expect(labels[dir0.id], 'صنعاء ← الحديدة');
+      expect(labels[dir1.id], 'الحديدة ← صنعاء');
       expect(labels.length, 2);
     });
 
@@ -53,8 +91,8 @@ void main() {
 
       final labels = directionLabels([vuelta, ida]);
 
-      expect(labels[ida], 'Ensenada → Villa El Salvador');
-      expect(labels[vuelta], 'Villa El Salvador → Ensenada');
+      expect(labels[ida.id], 'Ensenada → Villa El Salvador');
+      expect(labels[vuelta.id], 'Villa El Salvador → Ensenada');
     });
 
     test('AC1: route 1481 (Jicamarca / Minka) with unrelated routes in '
@@ -83,9 +121,9 @@ void main() {
 
       final labels = directionLabels([minka, other, jicamarca]);
 
-      expect(labels[minka], 'Jicamarca → Minka');
-      expect(labels[jicamarca], 'Minka → Jicamarca');
-      expect(labels.containsKey(other), isFalse);
+      expect(labels[minka.id], 'Jicamarca → Minka');
+      expect(labels[jicamarca.id], 'Minka → Jicamarca');
+      expect(labels.containsKey(other.id), isFalse);
     });
 
     test('AC1: same shortName and longName under another agency is another '
@@ -108,7 +146,7 @@ void main() {
 
       final labels = directionLabels([solo]);
 
-      expect(labels.containsKey(solo), isFalse);
+      expect(labels.containsKey(solo.id), isFalse);
       expect(solo.headsign, 'Villa El Salvador');
     });
 
@@ -190,11 +228,11 @@ void main() {
 
       final labels = directionLabels([ida, vuelta, ramal, minka, jicamarca]);
 
-      expect(labels.containsKey(ida), isFalse);
-      expect(labels.containsKey(vuelta), isFalse);
-      expect(labels.containsKey(ramal), isFalse);
-      expect(labels[minka], 'Jicamarca → Minka');
-      expect(labels[jicamarca], 'Minka → Jicamarca');
+      expect(labels.containsKey(ida.id), isFalse);
+      expect(labels.containsKey(vuelta.id), isFalse);
+      expect(labels.containsKey(ramal.id), isFalse);
+      expect(labels[minka.id], 'Jicamarca → Minka');
+      expect(labels[jicamarca.id], 'Minka → Jicamarca');
     });
   });
 }
