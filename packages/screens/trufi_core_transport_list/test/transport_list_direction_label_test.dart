@@ -245,8 +245,14 @@ void main() {
 
     testWidgets('AC5: a provider whose filteredRoutes are copies (same ids, '
         'new objects) keeps the labels', (tester) async {
-      final provider = _CopyingFilterProvider([_villa(), _ensenada()]);
+      final provider = _CopyingFilterProvider([
+        _villa(),
+        _ensenada(),
+        _minka(),
+        _jicamarca(),
+      ]);
       await _pump(tester, provider);
+      expect(find.byType(TransportTile), findsNWidgets(4));
 
       await tester.enterText(find.byType(TextField), 'Ensenada');
       await tester.pumpAndSettle();

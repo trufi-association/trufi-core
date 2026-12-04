@@ -45,7 +45,6 @@ void main() {
       expect(labels[ida.id], 'Ensenada → Villa El Salvador');
       expect(labels[vuelta.id], 'Villa El Salvador → Ensenada');
       expect(labels.length, 2);
-      expect(labels[ida.id], isNot(contains('←')));
     });
 
     test('AC1 mixed scripts: one Latin and one Arabic headsign keep the right '
