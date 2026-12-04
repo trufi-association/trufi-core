@@ -41,6 +41,35 @@ class _HeadsignFilterProvider extends _FakeProvider {
   }
 }
 
+/// A feed whose `filter` returns NEW TransportRoute objects (same ids and
+/// fields as `state.routes`), as a provider that rebuilds its models would.
+class _CopyingFilterProvider extends _FakeProvider {
+  _CopyingFilterProvider(super.routes);
+
+  @override
+  void filter(String query) {
+    final q = query.toLowerCase();
+    state = state.copyWith(
+      filteredRoutes: state.routes
+          .where((r) => (r.longName ?? '').toLowerCase().contains(q))
+          .map(
+            (r) => TransportRoute(
+              id: r.id,
+              code: r.code,
+              name: r.name,
+              shortName: r.shortName,
+              longName: r.longName,
+              agencyName: r.agencyName,
+              headsign: r.headsign,
+              directionId: r.directionId,
+            ),
+          )
+          .toList(),
+    );
+    notifySafe();
+  }
+}
+
 const _agency = 'E.T. Urbanos Los Chinos (ETUCHISA)';
 
 TransportRoute _pattern({
@@ -212,6 +241,19 @@ void main() {
       expect(find.byType(TransportTile), findsOneWidget);
       expect(find.text('Paradero V.E.S. → Grifo 70'), findsOneWidget);
       expect(find.text('Grifo 70 → Paradero V.E.S.'), findsNothing);
+    });
+
+    testWidgets('AC5: a provider whose filteredRoutes are copies (same ids, '
+        'new objects) keeps the labels', (tester) async {
+      final provider = _CopyingFilterProvider([_villa(), _ensenada()]);
+      await _pump(tester, provider);
+
+      await tester.enterText(find.byType(TextField), 'Ensenada');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TransportTile), findsNWidgets(2));
+      expect(find.text('Ensenada → Villa El Salvador'), findsOneWidget);
+      expect(find.text('Villa El Salvador → Ensenada'), findsOneWidget);
     });
 
     testWidgets('AC5 negative: a route whose sibling is absent from the whole '

@@ -45,18 +45,30 @@ void main() {
       expect(labels[ida.id], 'Ensenada → Villa El Salvador');
       expect(labels[vuelta.id], 'Villa El Salvador → Ensenada');
       expect(labels.length, 2);
+      expect(labels[ida.id], isNot(contains('←')));
     });
 
-    test('AC1: Latin headsigns use exactly U+2192 RIGHT ARROW with one space '
-        'each side', () {
-      final ida = _ida();
-      final vuelta = _vuelta();
+    test('AC1 mixed scripts: one Latin and one Arabic headsign keep the right '
+        'arrow', () {
+      final dir0 = _pattern(
+        id: '5:0',
+        shortName: '5',
+        longName: 'Sanaa',
+        directionId: 0,
+        headsign: 'Sanaa Airport',
+      );
+      final dir1 = _pattern(
+        id: '5:1',
+        shortName: '5',
+        longName: 'Sanaa',
+        directionId: 1,
+        headsign: 'صنعاء',
+      );
 
-      final labels = directionLabels([ida, vuelta]);
+      final labels = directionLabels([dir0, dir1]);
 
-      expect(labels[ida.id], 'Ensenada → Villa El Salvador');
-      expect(labels[vuelta.id], 'Villa El Salvador → Ensenada');
-      expect(labels[ida.id], isNot(contains('←')));
+      expect(labels[dir0.id], 'صنعاء → Sanaa Airport');
+      expect(labels[dir1.id], 'Sanaa Airport → صنعاء');
     });
 
     test('AC1 RTL: Arabic headsigns use a left arrow', () {
