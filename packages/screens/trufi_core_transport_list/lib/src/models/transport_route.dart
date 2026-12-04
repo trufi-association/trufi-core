@@ -151,10 +151,39 @@ class TransportRoute {
 /// Direction label per card, `origin → destination`, built from the
 /// headsigns of the two directions of one route (trufi-lima#22).
 ///
-/// Seam: the rule is implemented in a later commit; until then no route gets
-/// a label and the tile shows the raw headsign as before.
+/// A route is the `(agencyName, shortName, longName)` group. Only a group of
+/// exactly two patterns with distinct non-null `directionId` and distinct
+/// non-empty headsigns is labelled; any other shape keeps the raw headsign.
+/// The map is keyed by the route instances, not by value.
 Map<TransportRoute, String> directionLabels(Iterable<TransportRoute> routes) {
-  return const {};
+  final groups = <(String?, String?, String?), List<TransportRoute>>{};
+  for (final route in routes) {
+    final key = (route.agencyName, route.shortName, route.longName);
+    groups.putIfAbsent(key, () => []).add(route);
+  }
+
+  final labels = <TransportRoute, String>{};
+  for (final group in groups.values) {
+    if (group.length != 2) continue;
+    final [first, second] = group;
+    final firstHeadsign = first.headsign;
+    final secondHeadsign = second.headsign;
+    if (first.directionId == null ||
+        second.directionId == null ||
+        first.directionId == second.directionId) {
+      continue;
+    }
+    if (firstHeadsign == null ||
+        secondHeadsign == null ||
+        firstHeadsign.isEmpty ||
+        secondHeadsign.isEmpty ||
+        firstHeadsign == secondHeadsign) {
+      continue;
+    }
+    labels[first] = '$secondHeadsign → $firstHeadsign';
+    labels[second] = '$firstHeadsign → $secondHeadsign';
+  }
+  return labels;
 }
 
 /// Represents a stop on a transport route

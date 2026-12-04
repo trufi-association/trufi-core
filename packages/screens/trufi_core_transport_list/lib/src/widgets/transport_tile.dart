@@ -38,15 +38,18 @@ class TransportTile extends StatelessWidget {
     return route.name;
   }
 
-  /// Subtitle — variant or destination of the specific trip.
+  /// Subtitle — direction, variant or destination of the specific trip.
   ///
-  /// Only emitted when the primary line is `route_long_name`. Prefer
-  /// `trip_headsign` (carries the OSM `description` variant when set,
-  /// e.g. "Verde", "Bandera Roja"; otherwise the OSM `to` tag).
-  /// Falls back to `route_desc` when present.
+  /// Only emitted when the primary line is `route_long_name`. Prefer the
+  /// [directionLabel] (`origin → destination` from the two headsigns of
+  /// the route, trufi-lima#22), then `trip_headsign` (carries the OSM
+  /// `description` variant when set, e.g. "Verde", "Bandera Roja";
+  /// otherwise the OSM `to` tag). Falls back to `route_desc` when present.
   String? _getSecondaryText(TransportRoute route) {
     final hasLongName = route.longName != null && route.longName!.isNotEmpty;
     if (!hasLongName) return null;
+    final label = directionLabel;
+    if (label != null && label.isNotEmpty) return label;
     if (route.headsign != null && route.headsign!.isNotEmpty) {
       return route.headsign;
     }
@@ -192,4 +195,3 @@ class TransportTile extends StatelessWidget {
     );
   }
 }
-

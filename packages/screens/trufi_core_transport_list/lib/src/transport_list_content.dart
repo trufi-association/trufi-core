@@ -260,6 +260,8 @@ class _TransportListContentState extends State<TransportListContent>
       _searchController.text.isNotEmpty,
       localization.otherAgencies,
     );
+    // From the whole feed: a filter may hide the sibling direction.
+    final labels = directionLabels(state.routes);
 
     return Stack(
       children: [
@@ -335,6 +337,7 @@ class _TransportListContentState extends State<TransportListContent>
                             padding: const EdgeInsets.only(bottom: 12),
                             child: TransportTile(
                               route: item.route!,
+                              directionLabel: labels[item.route!],
                               onTap: () {
                                 HapticFeedback.selectionClick();
                                 widget.onRouteTap(item.route!);
