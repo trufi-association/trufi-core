@@ -150,10 +150,12 @@ final RegExp _rtlScript = RegExp(r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]');
 /// Direction label per card, `origin → destination`, built from the
 /// headsigns of the two directions of one route (trufi-lima#22).
 ///
-/// When both headsigns are right-to-left the arrow is `←`: the line then runs
-/// right to left on any UI and the arrow, which is not bidi-mirrored, still
-/// points from the origin, written first, to the destination. A mixed pair
-/// keeps `→`, laid out by the UI direction. No bidi isolates are used.
+/// When both headsigns contain right-to-left script the arrow is `←`: the
+/// line then runs right to left on any UI and the arrow, which is not
+/// bidi-mirrored, still points from the origin, written first, to the
+/// destination. A mixed pair keeps `→`, laid out by the UI direction, so on a
+/// right-to-left UI its arrow points at the origin: accepted trade-off
+/// (trufi-lima#22, review 2). No bidi isolates are used.
 ///
 /// A route is the `(agencyName, shortName, longName)` group. Only a group of
 /// exactly two patterns with distinct non-null `directionId` and distinct
