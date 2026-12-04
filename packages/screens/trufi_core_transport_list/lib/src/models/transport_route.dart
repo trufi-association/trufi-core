@@ -143,9 +143,58 @@ class TransportRoute {
   );
   static const Set<String> _leftArrows = {'⟵', '←', '<-'};
   static const Set<String> _dashes = {'–', '—', '-'};
-  static final RegExp _rtlScript = RegExp(
-    r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]',
-  );
+}
+
+final RegExp _rtlScript = RegExp(r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]');
+
+/// Direction label per card, `origin → destination`, built from the
+/// headsigns of the two directions of one route (trufi-lima#22).
+///
+/// When both headsigns contain right-to-left script the arrow is `←`: the
+/// line then runs right to left on any UI and the arrow, which is not
+/// bidi-mirrored, still points from the origin, written first, to the
+/// destination. A mixed pair keeps `→`, laid out by the UI direction, so on a
+/// right-to-left UI its arrow points at the origin: accepted trade-off
+/// (trufi-lima#22, review 2). No bidi isolates are used.
+///
+/// A route is the `(agencyName, shortName, longName)` group. Only a group of
+/// exactly two patterns with distinct non-null `directionId` and distinct
+/// non-empty headsigns is labelled; any other shape keeps the raw headsign.
+/// The map is keyed by [TransportRoute.id].
+Map<String, String> directionLabels(Iterable<TransportRoute> routes) {
+  final groups = <(String?, String?, String?), List<TransportRoute>>{};
+  for (final route in routes) {
+    final key = (route.agencyName, route.shortName, route.longName);
+    groups.putIfAbsent(key, () => []).add(route);
+  }
+
+  final labels = <String, String>{};
+  for (final group in groups.values) {
+    if (group.length != 2) continue;
+    final [first, second] = group;
+    final firstHeadsign = first.headsign;
+    final secondHeadsign = second.headsign;
+    if (first.directionId == null ||
+        second.directionId == null ||
+        first.directionId == second.directionId) {
+      continue;
+    }
+    if (firstHeadsign == null ||
+        secondHeadsign == null ||
+        firstHeadsign.isEmpty ||
+        secondHeadsign.isEmpty ||
+        firstHeadsign == secondHeadsign) {
+      continue;
+    }
+    final arrow =
+        _rtlScript.hasMatch(firstHeadsign) &&
+            _rtlScript.hasMatch(secondHeadsign)
+        ? '←'
+        : '→';
+    labels[first.id] = '$secondHeadsign $arrow $firstHeadsign';
+    labels[second.id] = '$firstHeadsign $arrow $secondHeadsign';
+  }
+  return labels;
 }
 
 /// Represents a stop on a transport route
