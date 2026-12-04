@@ -337,7 +337,7 @@ class _TransportListContentState extends State<TransportListContent>
                             padding: const EdgeInsets.only(bottom: 12),
                             child: TransportTile(
                               route: item.route!,
-                              directionLabel: labels[item.route!],
+                              directionLabel: labels[item.route!.id],
                               onTap: () {
                                 HapticFeedback.selectionClick();
                                 widget.onRouteTap(item.route!);

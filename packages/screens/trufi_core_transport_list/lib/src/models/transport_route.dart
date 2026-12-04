@@ -143,26 +143,29 @@ class TransportRoute {
   );
   static const Set<String> _leftArrows = {'⟵', '←', '<-'};
   static const Set<String> _dashes = {'–', '—', '-'};
-  static final RegExp _rtlScript = RegExp(
-    r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]',
-  );
 }
+
+final RegExp _rtlScript = RegExp(r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]');
 
 /// Direction label per card, `origin → destination`, built from the
 /// headsigns of the two directions of one route (trufi-lima#22).
 ///
+/// With a right-to-left headsign the arrow is `←`: arrows are not
+/// bidi-mirrored, and the rendered line then runs right to left, so `←`
+/// still points from the origin, written first, to the destination.
+///
 /// A route is the `(agencyName, shortName, longName)` group. Only a group of
 /// exactly two patterns with distinct non-null `directionId` and distinct
 /// non-empty headsigns is labelled; any other shape keeps the raw headsign.
-/// The map is keyed by the route instances, not by value.
-Map<TransportRoute, String> directionLabels(Iterable<TransportRoute> routes) {
+/// The map is keyed by [TransportRoute.id].
+Map<String, String> directionLabels(Iterable<TransportRoute> routes) {
   final groups = <(String?, String?, String?), List<TransportRoute>>{};
   for (final route in routes) {
     final key = (route.agencyName, route.shortName, route.longName);
     groups.putIfAbsent(key, () => []).add(route);
   }
 
-  final labels = <TransportRoute, String>{};
+  final labels = <String, String>{};
   for (final group in groups.values) {
     if (group.length != 2) continue;
     final [first, second] = group;
@@ -180,8 +183,13 @@ Map<TransportRoute, String> directionLabels(Iterable<TransportRoute> routes) {
         firstHeadsign == secondHeadsign) {
       continue;
     }
-    labels[first] = '$secondHeadsign → $firstHeadsign';
-    labels[second] = '$firstHeadsign → $secondHeadsign';
+    final arrow =
+        _rtlScript.hasMatch(firstHeadsign) ||
+            _rtlScript.hasMatch(secondHeadsign)
+        ? '←'
+        : '→';
+    labels[first.id] = '$secondHeadsign $arrow $firstHeadsign';
+    labels[second.id] = '$firstHeadsign $arrow $secondHeadsign';
   }
   return labels;
 }
