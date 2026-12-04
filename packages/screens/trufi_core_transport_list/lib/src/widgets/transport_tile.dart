@@ -11,7 +11,16 @@ class TransportTile extends StatelessWidget {
   final TransportRoute route;
   final VoidCallback onTap;
 
-  const TransportTile({super.key, required this.route, required this.onTap});
+  /// `origin → destination` for this card, from [directionLabels];
+  /// null when the route has no such label (then the headsign is shown).
+  final String? directionLabel;
+
+  const TransportTile({
+    super.key,
+    required this.route,
+    required this.onTap,
+    this.directionLabel,
+  });
 
   /// Primary title — corridor descriptor.
   ///

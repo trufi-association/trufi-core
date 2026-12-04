@@ -148,6 +148,15 @@ class TransportRoute {
   );
 }
 
+/// Direction label per card, `origin → destination`, built from the
+/// headsigns of the two directions of one route (trufi-lima#22).
+///
+/// Seam: the rule is implemented in a later commit; until then no route gets
+/// a label and the tile shows the raw headsign as before.
+Map<TransportRoute, String> directionLabels(Iterable<TransportRoute> routes) {
+  return const {};
+}
+
 /// Represents a stop on a transport route
 class TransportStop {
   final String id;
