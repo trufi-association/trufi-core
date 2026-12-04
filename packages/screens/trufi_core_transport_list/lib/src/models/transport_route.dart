@@ -150,9 +150,10 @@ final RegExp _rtlScript = RegExp(r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]');
 /// Direction label per card, `origin → destination`, built from the
 /// headsigns of the two directions of one route (trufi-lima#22).
 ///
-/// With a right-to-left headsign the arrow is `←`: arrows are not
-/// bidi-mirrored, and the rendered line then runs right to left, so `←`
-/// still points from the origin, written first, to the destination.
+/// When both headsigns are right-to-left the arrow is `←`: the line then runs
+/// right to left on any UI and the arrow, which is not bidi-mirrored, still
+/// points from the origin, written first, to the destination. A mixed pair
+/// keeps `→`, laid out by the UI direction. No bidi isolates are used.
 ///
 /// A route is the `(agencyName, shortName, longName)` group. Only a group of
 /// exactly two patterns with distinct non-null `directionId` and distinct
@@ -184,7 +185,7 @@ Map<String, String> directionLabels(Iterable<TransportRoute> routes) {
       continue;
     }
     final arrow =
-        _rtlScript.hasMatch(firstHeadsign) ||
+        _rtlScript.hasMatch(firstHeadsign) &&
             _rtlScript.hasMatch(secondHeadsign)
         ? '←'
         : '→';
