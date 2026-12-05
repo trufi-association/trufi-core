@@ -142,6 +142,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
   bool _isSearching = false;
   List<SearchLocation> _loadedPlaces = [];
   bool _isLoadingYourLocation = false;
+  bool _isLoadingChooseOnMap = false;
 
   // Coordinates typed or pasted into the field (trufi-sanaa#22): parsed
   // locally on every keystroke — no network, no index — and offered as a
@@ -446,6 +447,13 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
     super.dispose();
   }
 
+  // A late result must not pop whichever page is on top by then (trufi-app#88).
+  void _popIfCurrent(SearchLocation? location) {
+    if (location == null || !mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    Navigator.pop(context, location);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -620,6 +628,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
                       index: 1,
                       child: _QuickActionsSection(
                         isLoadingYourLocation: _isLoadingYourLocation,
+                        isLoadingChooseOnMap: _isLoadingChooseOnMap,
                         onYourLocation: widget.onYourLocation != null
                             ? () async {
                                 if (_isLoadingYourLocation) return;
@@ -635,18 +644,25 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
                                     );
                                   }
                                 }
-                                if (location != null && context.mounted) {
-                                  Navigator.pop(context, location);
-                                }
+                                _popIfCurrent(location);
                               }
                             : null,
                         onChooseOnMap: widget.onChooseOnMap != null
                             ? () async {
+                                if (_isLoadingChooseOnMap) return;
                                 HapticFeedback.lightImpact();
-                                final location = await widget.onChooseOnMap!();
-                                if (location != null && context.mounted) {
-                                  Navigator.pop(context, location);
+                                setState(() => _isLoadingChooseOnMap = true);
+                                SearchLocation? location;
+                                try {
+                                  location = await widget.onChooseOnMap!();
+                                } finally {
+                                  if (mounted) {
+                                    setState(
+                                      () => _isLoadingChooseOnMap = false,
+                                    );
+                                  }
                                 }
+                                _popIfCurrent(location);
                               }
                             : null,
                         yourLocationText:
@@ -926,6 +942,7 @@ class _QuickActionsSection extends StatelessWidget {
   final IconData yourLocationIcon;
   final IconData chooseOnMapIcon;
   final bool isLoadingYourLocation;
+  final bool isLoadingChooseOnMap;
 
   const _QuickActionsSection({
     this.onYourLocation,
@@ -935,6 +952,7 @@ class _QuickActionsSection extends StatelessWidget {
     required this.yourLocationIcon,
     required this.chooseOnMapIcon,
     this.isLoadingYourLocation = false,
+    this.isLoadingChooseOnMap = false,
   });
 
   @override
@@ -976,6 +994,7 @@ class _QuickActionsSection extends StatelessWidget {
               onTap: onChooseOnMap!,
               isFirst: onYourLocation == null,
               isLast: true,
+              isLoading: isLoadingChooseOnMap,
             ),
         ],
       ),
