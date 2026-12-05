@@ -650,6 +650,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
                       child: _QuickActionsSection(
                         isLoadingYourLocation: _isLoadingYourLocation,
                         isLoadingChooseOnMap: _isLoadingChooseOnMap,
+                        isBusy: _isLoadingYourLocation || _isLoadingChooseOnMap,
                         onYourLocation: widget.onYourLocation != null
                             ? () => _runPick(
                                 widget.onYourLocation!,
@@ -940,6 +941,7 @@ class _QuickActionsSection extends StatelessWidget {
   final IconData chooseOnMapIcon;
   final bool isLoadingYourLocation;
   final bool isLoadingChooseOnMap;
+  final bool isBusy;
 
   const _QuickActionsSection({
     this.onYourLocation,
@@ -950,6 +952,7 @@ class _QuickActionsSection extends StatelessWidget {
     required this.chooseOnMapIcon,
     this.isLoadingYourLocation = false,
     this.isLoadingChooseOnMap = false,
+    this.isBusy = false,
   });
 
   @override
@@ -976,6 +979,7 @@ class _QuickActionsSection extends StatelessWidget {
               isFirst: true,
               isLast: onChooseOnMap == null,
               isLoading: isLoadingYourLocation,
+              isBusy: isBusy,
             ),
           if (onYourLocation != null && onChooseOnMap != null)
             Divider(
@@ -992,6 +996,7 @@ class _QuickActionsSection extends StatelessWidget {
               isFirst: onYourLocation == null,
               isLast: true,
               isLoading: isLoadingChooseOnMap,
+              isBusy: isBusy,
             ),
         ],
       ),
@@ -1009,6 +1014,9 @@ class _QuickActionItem extends StatelessWidget {
   final bool isLast;
   final bool isLoading;
 
+  /// A pick is pending on some row: this one is disabled too.
+  final bool isBusy;
+
   const _QuickActionItem({
     required this.icon,
     required this.iconColor,
@@ -1017,6 +1025,7 @@ class _QuickActionItem extends StatelessWidget {
     this.isFirst = false,
     this.isLast = false,
     this.isLoading = false,
+    this.isBusy = false,
   });
 
   @override
@@ -1027,7 +1036,7 @@ class _QuickActionItem extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: isLoading ? null : onTap,
+        onTap: (isLoading || isBusy) ? null : onTap,
         borderRadius: BorderRadius.vertical(
           top: isFirst ? const Radius.circular(16) : Radius.zero,
           bottom: isLast ? const Radius.circular(16) : Radius.zero,
