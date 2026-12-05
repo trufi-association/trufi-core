@@ -86,6 +86,9 @@ typedef LinesAlongStreetCallback =
 /// Text defaults resolve through [SearchLocationsLocalizations]: the
 /// enclosing app must register [SearchLocationsLocalizations.delegate]
 /// (`TrufiApp` does this automatically) or the lookup throws at build time.
+///
+/// It must be shown inside a route: a pick result closes it only while it is
+/// the current route.
 class LocationSearchScreen extends StatefulWidget {
   /// Whether searching for origin (true) or destination (false).
   final bool isOrigin;
@@ -447,10 +450,28 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
     super.dispose();
   }
 
+  /// Runs one quick-action pick. Only one runs at a time: a tap while either
+  /// row is pending is ignored, and the spinner stays on the pending row.
+  Future<void> _runPick(
+    Future<SearchLocation?> Function() pick,
+    void Function(bool) setLoading,
+  ) async {
+    if (_isLoadingYourLocation || _isLoadingChooseOnMap) return;
+    HapticFeedback.lightImpact();
+    setState(() => setLoading(true));
+    SearchLocation? location;
+    try {
+      location = await pick();
+    } finally {
+      if (mounted) setState(() => setLoading(false));
+    }
+    _popIfCurrent(location);
+  }
+
   // A late result must not pop whichever page is on top by then (trufi-app#88).
   void _popIfCurrent(SearchLocation? location) {
     if (location == null || !mounted) return;
-    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (!(ModalRoute.isCurrentOf(context) ?? false)) return;
     Navigator.pop(context, location);
   }
 
@@ -630,40 +651,16 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
                         isLoadingYourLocation: _isLoadingYourLocation,
                         isLoadingChooseOnMap: _isLoadingChooseOnMap,
                         onYourLocation: widget.onYourLocation != null
-                            ? () async {
-                                if (_isLoadingYourLocation) return;
-                                HapticFeedback.lightImpact();
-                                setState(() => _isLoadingYourLocation = true);
-                                SearchLocation? location;
-                                try {
-                                  location = await widget.onYourLocation!();
-                                } finally {
-                                  if (mounted) {
-                                    setState(
-                                      () => _isLoadingYourLocation = false,
-                                    );
-                                  }
-                                }
-                                _popIfCurrent(location);
-                              }
+                            ? () => _runPick(
+                                widget.onYourLocation!,
+                                (loading) => _isLoadingYourLocation = loading,
+                              )
                             : null,
                         onChooseOnMap: widget.onChooseOnMap != null
-                            ? () async {
-                                if (_isLoadingChooseOnMap) return;
-                                HapticFeedback.lightImpact();
-                                setState(() => _isLoadingChooseOnMap = true);
-                                SearchLocation? location;
-                                try {
-                                  location = await widget.onChooseOnMap!();
-                                } finally {
-                                  if (mounted) {
-                                    setState(
-                                      () => _isLoadingChooseOnMap = false,
-                                    );
-                                  }
-                                }
-                                _popIfCurrent(location);
-                              }
+                            ? () => _runPick(
+                                widget.onChooseOnMap!,
+                                (loading) => _isLoadingChooseOnMap = loading,
+                              )
                             : null,
                         yourLocationText:
                             config.yourLocationText ?? l10n.yourLocation,
