@@ -241,6 +241,19 @@ void main() {
       expect(pendingCalls, 1);
       expect(spinnerIn(pair.pendingTitle), findsOneWidget);
       expect(spinnerIn(pair.otherTitle), findsNothing);
+      expect(
+        tester
+            .widget<InkWell>(
+              find
+                  .ancestor(
+                    of: find.text(pair.otherTitle),
+                    matching: find.byType(InkWell),
+                  )
+                  .first,
+            )
+            .onTap,
+        isNull,
+      );
     });
   }
 
@@ -253,6 +266,7 @@ void main() {
     final searchContext = tester.element(find.byType(LocationSearchScreen));
     Navigator.pop(searchContext);
     await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(LocationSearchScreen), findsOneWidget);
 
     gate.complete(_plaza);
     await tester.pumpAndSettle();
