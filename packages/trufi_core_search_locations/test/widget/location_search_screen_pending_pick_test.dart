@@ -153,9 +153,9 @@ void main() {
       await pumpWith(tester, () {
         final searchContext = tester.element(find.byType(LocationSearchScreen));
         unawaited(
-          Navigator.push<void>(
+          Navigator.push<int>(
             searchContext,
-            MaterialPageRoute(
+            MaterialPageRoute<int>(
               builder: (_) => const Scaffold(body: Text('on top')),
             ),
           ),
@@ -191,4 +191,75 @@ void main() {
       expect(picked!.id, 'pick:plaza');
     });
   }
+
+  // One pick at a time: the rider's last choice must not be replaced by
+  // whichever pick happens to finish first.
+  for (final pair in [
+    (
+      pending: 'Choose on Map',
+      pendingTitle: chooseOnMapText,
+      other: 'Your Location',
+      otherTitle: yourLocationText,
+      pendingIsMap: true,
+    ),
+    (
+      pending: 'Your Location',
+      pendingTitle: yourLocationText,
+      other: 'Choose on Map',
+      otherTitle: chooseOnMapText,
+      pendingIsMap: false,
+    ),
+  ]) {
+    testWidgets('AC1 while ${pair.pending} is pending, ${pair.other} does not '
+        'start', (tester) async {
+      final gate = Completer<SearchLocation?>();
+      var pendingCalls = 0;
+      var otherCalls = 0;
+      Future<SearchLocation?> pendingCb() {
+        pendingCalls++;
+        return gate.future;
+      }
+
+      Future<SearchLocation?> otherCb() async {
+        otherCalls++;
+        return null;
+      }
+
+      await pumpScreen(
+        tester,
+        onChooseOnMap: pair.pendingIsMap ? pendingCb : otherCb,
+        onYourLocation: pair.pendingIsMap ? otherCb : pendingCb,
+      );
+
+      await tapRow(tester, pair.pendingTitle);
+      expect(pendingCalls, 1);
+      expect(spinnerIn(pair.pendingTitle), findsOneWidget);
+
+      await tapRow(tester, pair.otherTitle);
+
+      expect(otherCalls, 0);
+      expect(pendingCalls, 1);
+      expect(spinnerIn(pair.pendingTitle), findsOneWidget);
+      expect(spinnerIn(pair.otherTitle), findsNothing);
+    });
+  }
+
+  testWidgets('AC2 back pressed while a pick is pending: the late result '
+      'pops nothing', (tester) async {
+    final gate = Completer<SearchLocation?>();
+    await pumpScreen(tester, onChooseOnMap: () => gate.future);
+
+    await tapRow(tester, chooseOnMapText);
+    final searchContext = tester.element(find.byType(LocationSearchScreen));
+    Navigator.pop(searchContext);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    gate.complete(_plaza);
+    await tester.pumpAndSettle();
+
+    expect(find.text('open'), findsOneWidget);
+    expect(find.byType(LocationSearchScreen), findsNothing);
+    expect(picked, isNull);
+    expect(tester.takeException(), isNull);
+  });
 }
