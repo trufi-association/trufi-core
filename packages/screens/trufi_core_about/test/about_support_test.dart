@@ -68,17 +68,62 @@ Finder get _accentIcons => find.byWidgetPredicate(
   (w) => w is Icon && _sectionColors.contains(w.color),
 );
 
-/// Boxes tinted with a per-section accent colour.
+bool _isAccentTint(Color? color) =>
+    color != null &&
+    _sectionColors.any(
+      (c) => color.toARGB32() == c.withValues(alpha: color.a).toARGB32(),
+    );
+
+/// Containers and Materials tinted with a per-section accent colour.
 Finder get _accentBoxes => find.byWidgetPredicate((w) {
+  if (w is Material) return _isAccentTint(w.color);
   if (w is! Container) return false;
   final decoration = w.decoration;
-  if (decoration is! BoxDecoration) return false;
-  final color = decoration.color;
-  return color != null &&
-      _sectionColors.any(
-        (c) => color.toARGB32() == c.withValues(alpha: color.a).toARGB32(),
-      );
+  return decoration is BoxDecoration && _isAccentTint(decoration.color);
 });
+
+/// Custom sections built from the public building blocks.
+AboutScreenConfig _customConfig({AboutSupportConfig? support}) =>
+    AboutScreenConfig(
+      appName: 'Test App',
+      cityName: 'City',
+      countryName: 'Country',
+      emailContact: _email,
+      support: support,
+      sections: [
+        AboutSectionCard(
+          icon: Icons.favorite_rounded,
+          iconColor: Colors.red,
+          title: 'Custom section',
+          child: AboutLinkTile(
+            icon: Icons.language_rounded,
+            iconColor: Colors.teal,
+            title: 'Custom link',
+            onTap: () {},
+          ),
+        ),
+      ],
+    );
+
+Future<void> _pumpCustom(
+  WidgetTester tester, {
+  AboutSupportConfig? support,
+}) async {
+  tester.view.physicalSize = const Size(800, 3000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  final screen = AboutTrufiScreen(config: _customConfig(support: support));
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('en'),
+      supportedLocales: AboutLocalizations.supportedLocales,
+      localizationsDelegates: AboutLocalizations.localizationsDelegates,
+      home: Scaffold(body: Builder(builder: screen.builder)),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -115,6 +160,36 @@ void main() {
 
     testWidgets('keeps the coloured sections', (tester) async {
       await _pump(tester, locale: const Locale('en'));
+
+      expect(_accentIcons, findsWidgets);
+      expect(_accentBoxes, findsWidgets);
+    });
+
+    testWidgets('keeps the four section headers and their title style', (
+      tester,
+    ) async {
+      await _pump(tester, locale: const Locale('en'));
+
+      // Mission, volunteer, open source and contact: one tinted header each.
+      final headers = find.byWidgetPredicate((w) {
+        if (w is! Container) return false;
+        final decoration = w.decoration;
+        return decoration is BoxDecoration &&
+            decoration.borderRadius ==
+                const BorderRadius.vertical(top: Radius.circular(17));
+      });
+      expect(headers, findsNWidgets(4));
+
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme;
+      final title = tester.widget<Text>(find.text('Contact'));
+      expect(title.style?.color, scheme.onSurface);
+      expect(title.style?.fontWeight, FontWeight.w600);
+    });
+
+    testWidgets('custom sections keep their coloured style', (tester) async {
+      await _pumpCustom(tester);
 
       expect(_accentIcons, findsWidgets);
       expect(_accentBoxes, findsWidgets);
@@ -181,6 +256,26 @@ void main() {
 
       expect(_accentIcons, findsNothing);
       expect(_accentBoxes, findsNothing);
+    });
+
+    testWidgets('custom sections render flat too', (tester) async {
+      await _pumpCustom(tester, support: _support);
+
+      expect(find.text('Custom section'), findsOneWidget);
+      expect(find.text('Custom link'), findsOneWidget);
+      expect(_accentIcons, findsNothing);
+      expect(_accentBoxes, findsNothing);
+    });
+
+    testWidgets('flat section titles are screen reader headers', (
+      tester,
+    ) async {
+      await _pump(tester, locale: const Locale('en'), support: _support);
+
+      expect(
+        tester.getSemantics(find.text('Open Source')),
+        matchesSemantics(label: 'Open Source', isHeader: true),
+      );
     });
 
     testWidgets('section titles use the primary colour', (tester) async {

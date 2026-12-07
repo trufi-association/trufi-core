@@ -251,16 +251,27 @@ void main() {
     testWidgets('language_and_map_cards_have_no_repeated_leading_icon', (
       tester,
     ) async {
-      await _pumpSettings(tester, routingEngines: 2, mapEngines: 2);
+      final localeManager = LocaleManager(defaultLocale: const Locale('en'));
+      await _pumpSettings(
+        tester,
+        routingEngines: 2,
+        mapEngines: 2,
+        localeManager: localeManager,
+      );
 
       Finder icons(Finder section, IconData icon) =>
           find.descendant(of: section, matching: find.byIcon(icon));
 
-      expect(
-        icons(_card('Language'), Icons.language_rounded),
-        findsNothing,
-      );
+      expect(icons(_card('Language'), Icons.language_rounded), findsNothing);
       expect(icons(_card('Map'), Icons.layers_rounded), findsNothing);
+      // An unselected option carries no icon of any kind.
+      for (final label in ['Map 1', localeManager.displayName('es')]) {
+        expect(
+          find.descendant(of: _option(label), matching: find.byType(Icon)),
+          findsNothing,
+          reason: label,
+        );
+      }
       // The options of both sections still render, just without the icon.
       expect(find.text('Map 0'), findsOneWidget);
       expect(find.text('Map 1'), findsOneWidget);

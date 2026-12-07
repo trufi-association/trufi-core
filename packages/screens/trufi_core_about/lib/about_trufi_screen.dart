@@ -40,7 +40,9 @@ class AboutScreenConfig {
 
   /// When set, adds the support section above the Licenses button, replaces
   /// the default Contact section and retitles the screen to "Support".
-  /// When null, the screen is unchanged.
+  /// When null, the screen is unchanged. When set, every [AboutSectionCard]
+  /// and [AboutLinkTile] on the screen, custom [sections] included, renders in
+  /// the flat Settings style instead of its coloured one.
   final AboutSupportConfig? support;
 
   const AboutScreenConfig({
@@ -283,9 +285,6 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
                     ? colorScheme.primaryContainer.withValues(alpha: 0.3)
                     : colorScheme.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(12),
-                border: config.support == null
-                    ? null
-                    : Border.all(color: colorScheme.outlineVariant),
               ),
               child: Row(
                 children: [
@@ -472,7 +471,11 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
               totalItems: totalItems,
               child: sectionWidgets[i],
             ),
-            SizedBox(height: i < sectionWidgets.length - 1 ? 16 : 24),
+            SizedBox(
+              height: i < sectionWidgets.length - 1
+                  ? (support == null ? 16 : 24)
+                  : 24,
+            ),
           ],
 
           // Licenses button (always last)
@@ -650,7 +653,10 @@ Future<void> _openUrl(String url) async {
   }
 }
 
-/// Section card with colored header — reusable building block for About sections
+/// Section card with colored header — reusable building block for About sections.
+///
+/// With the support opt-in the card renders flat (a title in the primary
+/// colour, no box) and [icon] and [iconColor] are not used.
 class AboutSectionCard extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
@@ -674,11 +680,14 @@ class AboutSectionCard extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colorScheme.primary,
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: colorScheme.primary,
+              ),
             ),
           ),
           const SizedBox(height: 12),
