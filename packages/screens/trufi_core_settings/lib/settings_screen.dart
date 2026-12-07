@@ -254,7 +254,6 @@ class _LanguageSettingsSection extends StatelessWidget {
       options: [
         for (final locale in localeManager.supportedLocales)
           _OptionCard(
-            icon: Icons.language_rounded,
             title: localeManager.displayName(locale.languageCode),
             description: locale.languageCode.toUpperCase(),
             isSelected:
@@ -381,7 +380,6 @@ class _MapSettingsSectionState extends State<_MapSettingsSection> {
       options: [
         for (final entry in filteredEngines)
           _OptionCard(
-            icon: Icons.layers_rounded,
             title: entry.value.localizedName(context),
             description: entry.value.localizedDescription(context),
             isSelected: entry.key == mapEngineManager.currentIndex,
@@ -538,14 +536,15 @@ class _SettingsSection extends StatelessWidget {
   }
 }
 
-/// The one card every option uses: icon, texts, and a selection indicator
-/// (or a custom [trailing] widget such as a switch).
+/// The one card every option uses: optional icon, texts, and a selection
+/// indicator (or a custom [trailing] widget such as a switch). The icon is
+/// left out where it would repeat identically for every option of a section.
 ///
 /// For screen readers the card is a single button. With a [trailing] switch it
 /// reports the switch state and the switch itself is hidden from them, so a
 /// toggle is announced once; otherwise it is one choice of a radio-like group.
 class _OptionCard extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
   final String title;
   final String? description;
   final bool isSelected;
@@ -561,10 +560,10 @@ class _OptionCard extends StatelessWidget {
   final IconData? badgeIcon;
 
   const _OptionCard({
-    required this.icon,
     required this.title,
     required this.isSelected,
     required this.onTap,
+    this.icon,
     this.description,
     this.trailing,
     this.descriptionMaxLines = 3,
@@ -605,24 +604,26 @@ class _OptionCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? colorScheme.primary.withValues(alpha: 0.15)
-                        : colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
+                if (icon != null) ...[
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? colorScheme.primary.withValues(alpha: 0.15)
+                          : colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      icon,
+                      color: isSelected
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                      size: 24,
+                    ),
                   ),
-                  child: Icon(
-                    icon,
-                    color: isSelected
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(width: 14),
+                  const SizedBox(width: 14),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

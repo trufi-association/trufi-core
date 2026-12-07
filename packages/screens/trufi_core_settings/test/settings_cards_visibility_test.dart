@@ -248,6 +248,29 @@ void main() {
       );
     });
 
+    testWidgets('language_and_map_cards_have_no_repeated_leading_icon', (
+      tester,
+    ) async {
+      await _pumpSettings(tester, routingEngines: 2, mapEngines: 2);
+
+      Finder icons(Finder section, IconData icon) =>
+          find.descendant(of: section, matching: find.byIcon(icon));
+
+      expect(
+        icons(_card('Language'), Icons.language_rounded),
+        findsNothing,
+      );
+      expect(icons(_card('Map'), Icons.layers_rounded), findsNothing);
+      // The options of both sections still render, just without the icon.
+      expect(find.text('Map 0'), findsOneWidget);
+      expect(find.text('Map 1'), findsOneWidget);
+      // Icons that differ per option stay.
+      expect(icons(_card('Theme'), Icons.light_mode_rounded), findsOneWidget);
+      expect(icons(_card('Theme'), Icons.dark_mode_rounded), findsOneWidget);
+      expect(icons(_card('Theme'), Icons.auto_mode_rounded), findsOneWidget);
+      expect(icons(_card('Route search'), Icons.cloud_rounded), findsWidgets);
+    });
+
     final themeOptions = {
       'Light Mode': (tapped: ThemeMode.light, initial: ThemeMode.dark),
       'Dark Mode': (tapped: ThemeMode.dark, initial: ThemeMode.light),
