@@ -278,8 +278,13 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.3),
+                color: config.support == null
+                    ? colorScheme.primaryContainer.withValues(alpha: 0.3)
+                    : colorScheme.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(12),
+                border: config.support == null
+                    ? null
+                    : Border.all(color: colorScheme.outlineVariant),
               ),
               child: Row(
                 children: [
@@ -447,7 +452,7 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
     ];
     final totalItems = sectionWidgets.length + 2; // hero + sections + licenses
 
-    return SingleChildScrollView(
+    final scroll = SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(
         children: [
@@ -499,7 +504,23 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
         ],
       ),
     );
+    // With the support opt-in the sections are flat, like the Settings screen;
+    // without it the screen keeps its coloured sections.
+    return support == null ? scroll : _FlatAboutStyle(child: scroll);
   }
+}
+
+/// Marks a subtree whose [AboutSectionCard]s and [AboutLinkTile]s render flat:
+/// section title in the primary colour, uniform neutral cards, no per-section
+/// colours. Only the opt-in support layout sets it.
+class _FlatAboutStyle extends InheritedWidget {
+  const _FlatAboutStyle({required super.child});
+
+  static bool isFlat(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FlatAboutStyle>() != null;
+
+  @override
+  bool updateShouldNotify(_FlatAboutStyle oldWidget) => false;
 }
 
 /// Hero card with app logo and info
@@ -648,6 +669,23 @@ class AboutSectionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    if (_FlatAboutStyle.isFlat(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(width: double.infinity, child: child),
+        ],
+      );
+    }
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -721,25 +759,40 @@ class AboutLinkTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final flat = _FlatAboutStyle.isFlat(context);
 
     return Material(
-      color: iconColor.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(12),
+      color: flat
+          ? colorScheme.surfaceContainerLow
+          : iconColor.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(flat ? 14 : 12),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(flat ? 14 : 12),
         child: Container(
           padding: const EdgeInsets.all(14),
+          decoration: flat
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                )
+              : null,
           child: Row(
             children: [
               Container(
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.15),
+                  color: flat
+                      ? colorScheme.surfaceContainerHighest
+                      : iconColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 20, color: iconColor),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: flat ? colorScheme.onSurfaceVariant : iconColor,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(

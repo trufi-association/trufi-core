@@ -52,6 +52,34 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+final _sectionColors = [
+  Colors.red,
+  Colors.blue,
+  Colors.teal,
+  Colors.pink,
+  Colors.green,
+  Colors.deepPurple,
+  Colors.orange,
+  Colors.indigo,
+];
+
+/// Icons painted in one of the per-section accent colours.
+Finder get _accentIcons => find.byWidgetPredicate(
+  (w) => w is Icon && _sectionColors.contains(w.color),
+);
+
+/// Boxes tinted with a per-section accent colour.
+Finder get _accentBoxes => find.byWidgetPredicate((w) {
+  if (w is! Container) return false;
+  final decoration = w.decoration;
+  if (decoration is! BoxDecoration) return false;
+  final color = decoration.color;
+  return color != null &&
+      _sectionColors.any(
+        (c) => color.toARGB32() == c.withValues(alpha: color.a).toARGB32(),
+      );
+});
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -78,6 +106,13 @@ void main() {
   });
 
   group('without support', () {
+    testWidgets('keeps the coloured sections', (tester) async {
+      await _pump(tester, locale: const Locale('en'));
+
+      expect(_accentIcons, findsWidgets);
+      expect(_accentBoxes, findsWidgets);
+    });
+
     testWidgets('titles the screen "About us"', (tester) async {
       await _pump(tester, locale: const Locale('en'));
 
@@ -127,6 +162,23 @@ void main() {
   });
 
   group('with support', () {
+    testWidgets('sections are flat: no per-section colours', (tester) async {
+      await _pump(tester, locale: const Locale('en'), support: _support);
+
+      expect(_accentIcons, findsNothing);
+      expect(_accentBoxes, findsNothing);
+    });
+
+    testWidgets('section titles use the primary colour', (tester) async {
+      await _pump(tester, locale: const Locale('en'), support: _support);
+
+      final primary = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme.primary;
+      final title = tester.widget<Text>(find.text('Open Source'));
+      expect(title.style?.color, primary);
+    });
+
     testWidgets('titles the screen "Soporte"', (tester) async {
       await _pump(tester, locale: const Locale('es'), support: _support);
 
