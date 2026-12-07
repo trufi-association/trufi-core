@@ -481,6 +481,7 @@ class _PrivacySettingsSection extends StatelessWidget {
           icon: Icons.analytics_rounded,
           title: settingsL10n.settingsPrivacyShareData,
           description: settingsL10n.settingsPrivacyShareDataDescription,
+          descriptionMaxLines: null,
           isSelected: isEnabled,
           onTap: () => onToggle(!isEnabled),
           trailing: Switch.adaptive(value: isEnabled, onChanged: onToggle),
@@ -539,6 +540,10 @@ class _SettingsSection extends StatelessWidget {
 
 /// The one card every option uses: icon, texts, and a selection indicator
 /// (or a custom [trailing] widget such as a switch).
+///
+/// For screen readers the card is a single button. With a [trailing] switch it
+/// reports the switch state and the switch itself is hidden from them, so a
+/// toggle is announced once; otherwise it is one choice of a radio-like group.
 class _OptionCard extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -546,6 +551,9 @@ class _OptionCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
   final Widget? trailing;
+
+  /// Lines shown for [description] before it fades out; null for no limit.
+  final int? descriptionMaxLines;
 
   /// Optional one-line qualifier under the description (e.g. whether the
   /// option needs a connection).
@@ -559,6 +567,7 @@ class _OptionCard extends StatelessWidget {
     required this.onTap,
     this.description,
     this.trailing,
+    this.descriptionMaxLines = 3,
     this.badge,
     this.badgeIcon,
   });
@@ -568,99 +577,110 @@ class _OptionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Material(
-      color: isSelected
-          ? colorScheme.primary.withValues(alpha: 0.12)
-          : colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
+    final hasSwitch = trailing != null;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      inMutuallyExclusiveGroup: !hasSwitch,
+      toggled: hasSwitch ? isSelected : null,
+      child: Material(
+        color: isSelected
+            ? colorScheme.primary.withValues(alpha: 0.12)
+            : colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant,
-              width: 1.5,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isSelected
+                    ? colorScheme.primary
+                    : colorScheme.outlineVariant,
+                width: 1.5,
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? colorScheme.primary.withValues(alpha: 0.15)
-                      : colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? colorScheme.primary.withValues(alpha: 0.15)
+                        : colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    size: 24,
+                  ),
                 ),
-                child: Icon(
-                  icon,
-                  color: isSelected
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    if (description != null)
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        description!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onSurface,
                         ),
-                        maxLines: 3,
-                        overflow: TextOverflow.fade,
                       ),
-                    if (badge != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            badgeIcon ?? Icons.info_outline_rounded,
-                            size: 14,
-                            color: isSelected
-                                ? colorScheme.primary
-                                : colorScheme.onSurfaceVariant,
+                      if (description != null)
+                        Text(
+                          description!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
                           ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              badge!,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: isSelected
-                                    ? colorScheme.primary
-                                    : colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          maxLines: descriptionMaxLines,
+                          overflow: TextOverflow.fade,
+                        ),
+                      if (badge != null) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(
+                              badgeIcon ?? Icons.info_outline_rounded,
+                              size: 14,
+                              color: isSelected
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
                             ),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                badge!,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: isSelected
+                                      ? colorScheme.primary
+                                      : colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              trailing ?? _SelectionIndicator(isSelected: isSelected),
-            ],
+                const SizedBox(width: 8),
+                ExcludeSemantics(
+                  child:
+                      trailing ?? _SelectionIndicator(isSelected: isSelected),
+                ),
+              ],
+            ),
           ),
         ),
       ),

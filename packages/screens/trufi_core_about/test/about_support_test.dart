@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trufi_core_about/trufi_core_about.dart';
-import 'package:trufi_core_feedback/trufi_core_feedback.dart';
 import 'package:trufi_core_interfaces/trufi_core_interfaces.dart';
 
 const _email = 'contact@example.org';
@@ -11,7 +10,7 @@ const _socialUrl = 'https://social.example.org/trufi';
 const _socialLabel = 'Social';
 
 const _support = AboutSupportConfig(
-  feedback: FeedbackConfig(feedbackUrl: _feedbackUrl),
+  feedbackUrl: _feedbackUrl,
   socialMediaLinks: [
     SocialMediaLink(
       url: _socialUrl,

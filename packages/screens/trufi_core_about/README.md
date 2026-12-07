@@ -13,7 +13,7 @@ screen is unchanged.
 AboutScreenConfig(
   // ...
   support: AboutSupportConfig(
-    feedback: FeedbackConfig(feedbackUrl: 'https://example.org/feedback'),
+    feedbackUrl: 'https://example.org/feedback',
     socialMediaLinks: socialMediaLinks,
   ),
 )

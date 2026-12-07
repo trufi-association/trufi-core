@@ -150,6 +150,9 @@ Finder get _optionCards =>
 Finder _option(String label) =>
     find.ancestor(of: find.text(label), matching: _optionCards);
 
+Finder _check(Finder option) =>
+    find.descendant(of: option, matching: find.byIcon(Icons.check_rounded));
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -284,6 +287,88 @@ void main() {
       expect(localeManager.currentLocale.languageCode, 'es');
     });
 
+    testWidgets('only_the_selected_theme_card_shows_the_check', (tester) async {
+      await _pumpSettings(
+        tester,
+        routingEngines: 1,
+        mapEngines: 1,
+        themeManager: ThemeManager(defaultThemeMode: ThemeMode.dark),
+      );
+
+      expect(_check(_option('Dark Mode')), findsOneWidget);
+      expect(_check(_option('Light Mode')), findsNothing);
+      expect(_check(_option('System Default')), findsNothing);
+    });
+
+    testWidgets('only_the_current_language_card_shows_the_check', (
+      tester,
+    ) async {
+      final localeManager = LocaleManager(defaultLocale: const Locale('en'));
+      await _pumpSettings(
+        tester,
+        routingEngines: 1,
+        mapEngines: 1,
+        localeManager: localeManager,
+      );
+
+      expect(_check(_option(localeManager.displayName('en'))), findsOneWidget);
+      expect(_check(_option(localeManager.displayName('es'))), findsNothing);
+    });
+
+    testWidgets(
+      'the_selected_theme_card_is_a_selected_button_for_screen_readers',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await _pumpSettings(
+          tester,
+          routingEngines: 1,
+          mapEngines: 1,
+          themeManager: ThemeManager(defaultThemeMode: ThemeMode.dark),
+        );
+
+        expect(
+          tester.getSemantics(find.text('Dark Mode')),
+          isSemantics(isButton: true, hasSelectedState: true, isSelected: true),
+        );
+        expect(
+          tester.getSemantics(find.text('Light Mode')),
+          isSemantics(
+            isButton: true,
+            hasSelectedState: true,
+            isSelected: false,
+          ),
+        );
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('the_privacy_card_reports_the_switch_state_once', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final privacyManager = PrivacyConsentManager();
+      await tester.runAsync(privacyManager.acceptConsent);
+      await _pumpSettings(
+        tester,
+        routingEngines: 1,
+        mapEngines: 1,
+        privacyManager: privacyManager,
+      );
+
+      expect(
+        tester.getSemantics(find.text('Share anonymous usage data')),
+        isSemantics(isButton: true, hasToggledState: true, isToggled: true),
+      );
+      expect(
+        find.descendant(
+          of: _option('Share anonymous usage data'),
+          matching: find.byType(Switch),
+        ),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+
     testWidgets('tapping_a_routing_engine_sets_its_index', (tester) async {
       final routingManager = RoutingEngineManager(
         engines: [_FakeProvider('0'), _FakeProvider('1')],
@@ -334,6 +419,25 @@ void main() {
       await tester.tap(find.text('Share anonymous usage data'));
       await tester.pumpAndSettle();
 
+      expect(privacyManager.isAccepted, isFalse);
+    });
+
+    // Accepting goes through the consent overlay, which needs the overlay
+    // service of the full app: here tapping must be a harmless no-op.
+    testWidgets('tapping_the_privacy_option_when_declined_without_overlay_'
+        'leaves_consent_declined', (tester) async {
+      final privacyManager = PrivacyConsentManager();
+      await _pumpSettings(
+        tester,
+        routingEngines: 1,
+        mapEngines: 1,
+        privacyManager: privacyManager,
+      );
+
+      await tester.tap(find.text('Share anonymous usage data'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
       expect(privacyManager.isAccepted, isFalse);
     });
   });

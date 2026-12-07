@@ -23,8 +23,6 @@ dependency_overrides:
     path: ../../../trufi_core_base_widgets
   trufi_core_custom_material:
     path: ../../../trufi_core_custom_material
-  trufi_core_feedback:
-    path: ../../trufi_core_feedback
 
 dev_dependencies:
   flutter_test:

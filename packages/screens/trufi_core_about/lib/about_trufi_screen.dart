@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:trufi_core_feedback/trufi_core_feedback.dart';
 import 'package:trufi_core_interfaces/trufi_core_interfaces.dart';
 import 'package:trufi_core_utils/trufi_core_utils.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,11 +10,13 @@ import 'l10n/about_localizations.dart';
 /// contact email and the social links. Enabling it also retitles the screen
 /// to "Support".
 class AboutSupportConfig {
-  final FeedbackConfig feedback;
+  /// Feedback form URL; the app passes the same one as its
+  /// `FeedbackConfig.feedbackUrl`.
+  final String feedbackUrl;
   final List<SocialMediaLink> socialMediaLinks;
 
   const AboutSupportConfig({
-    required this.feedback,
+    required this.feedbackUrl,
     this.socialMediaLinks = const [],
   });
 }
@@ -396,7 +397,7 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: () => _openFeedback(support.feedback),
+              onPressed: () => _openFeedback(support.feedbackUrl),
               icon: const Icon(Icons.open_in_new_rounded, size: 20),
               label: Text(localization.aboutSupportSendFeedback),
               style: FilledButton.styleFrom(
@@ -610,10 +611,10 @@ class _AboutHeroCard extends StatelessWidget {
 }
 
 /// Open the feedback form like the Feedback screen's own button does.
-Future<void> _openFeedback(FeedbackConfig feedback) {
+Future<void> _openFeedback(String feedbackUrl) {
   HapticFeedback.lightImpact();
   return launchUrl(
-    Uri.parse(feedback.feedbackUrl),
+    Uri.parse(feedbackUrl),
     mode: LaunchMode.externalApplication,
   );
 }
