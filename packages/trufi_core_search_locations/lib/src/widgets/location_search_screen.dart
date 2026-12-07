@@ -86,6 +86,9 @@ typedef LinesAlongStreetCallback =
 /// Text defaults resolve through [SearchLocationsLocalizations]: the
 /// enclosing app must register [SearchLocationsLocalizations.delegate]
 /// (`TrufiApp` does this automatically) or the lookup throws at build time.
+///
+/// It must be shown inside a route: a pick result closes it only while it is
+/// the current route.
 class LocationSearchScreen extends StatefulWidget {
   /// Whether searching for origin (true) or destination (false).
   final bool isOrigin;
@@ -142,6 +145,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
   bool _isSearching = false;
   List<SearchLocation> _loadedPlaces = [];
   bool _isLoadingYourLocation = false;
+  bool _isLoadingChooseOnMap = false;
 
   // Coordinates typed or pasted into the field (trufi-sanaa#22): parsed
   // locally on every keystroke — no network, no index — and offered as a
@@ -446,6 +450,31 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
     super.dispose();
   }
 
+  /// Runs one quick-action pick. Only one runs at a time: a tap while either
+  /// row is pending is ignored, and the spinner stays on the pending row.
+  Future<void> _runPick(
+    Future<SearchLocation?> Function() pick,
+    void Function(bool) setLoading,
+  ) async {
+    if (_isLoadingYourLocation || _isLoadingChooseOnMap) return;
+    HapticFeedback.lightImpact();
+    setState(() => setLoading(true));
+    SearchLocation? location;
+    try {
+      location = await pick();
+    } finally {
+      if (mounted) setState(() => setLoading(false));
+    }
+    _popIfCurrent(location);
+  }
+
+  // A late result must not pop whichever page is on top by then (trufi-app#88).
+  void _popIfCurrent(SearchLocation? location) {
+    if (location == null || !mounted) return;
+    if (!(ModalRoute.isCurrentOf(context) ?? false)) return;
+    Navigator.pop(context, location);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -620,34 +649,19 @@ class _LocationSearchScreenState extends State<LocationSearchScreen>
                       index: 1,
                       child: _QuickActionsSection(
                         isLoadingYourLocation: _isLoadingYourLocation,
+                        isLoadingChooseOnMap: _isLoadingChooseOnMap,
+                        isBusy: _isLoadingYourLocation || _isLoadingChooseOnMap,
                         onYourLocation: widget.onYourLocation != null
-                            ? () async {
-                                if (_isLoadingYourLocation) return;
-                                HapticFeedback.lightImpact();
-                                setState(() => _isLoadingYourLocation = true);
-                                SearchLocation? location;
-                                try {
-                                  location = await widget.onYourLocation!();
-                                } finally {
-                                  if (mounted) {
-                                    setState(
-                                      () => _isLoadingYourLocation = false,
-                                    );
-                                  }
-                                }
-                                if (location != null && context.mounted) {
-                                  Navigator.pop(context, location);
-                                }
-                              }
+                            ? () => _runPick(
+                                widget.onYourLocation!,
+                                (loading) => _isLoadingYourLocation = loading,
+                              )
                             : null,
                         onChooseOnMap: widget.onChooseOnMap != null
-                            ? () async {
-                                HapticFeedback.lightImpact();
-                                final location = await widget.onChooseOnMap!();
-                                if (location != null && context.mounted) {
-                                  Navigator.pop(context, location);
-                                }
-                              }
+                            ? () => _runPick(
+                                widget.onChooseOnMap!,
+                                (loading) => _isLoadingChooseOnMap = loading,
+                              )
                             : null,
                         yourLocationText:
                             config.yourLocationText ?? l10n.yourLocation,
@@ -926,6 +940,8 @@ class _QuickActionsSection extends StatelessWidget {
   final IconData yourLocationIcon;
   final IconData chooseOnMapIcon;
   final bool isLoadingYourLocation;
+  final bool isLoadingChooseOnMap;
+  final bool isBusy;
 
   const _QuickActionsSection({
     this.onYourLocation,
@@ -935,6 +951,8 @@ class _QuickActionsSection extends StatelessWidget {
     required this.yourLocationIcon,
     required this.chooseOnMapIcon,
     this.isLoadingYourLocation = false,
+    this.isLoadingChooseOnMap = false,
+    this.isBusy = false,
   });
 
   @override
@@ -961,6 +979,7 @@ class _QuickActionsSection extends StatelessWidget {
               isFirst: true,
               isLast: onChooseOnMap == null,
               isLoading: isLoadingYourLocation,
+              isBusy: isBusy,
             ),
           if (onYourLocation != null && onChooseOnMap != null)
             Divider(
@@ -976,6 +995,8 @@ class _QuickActionsSection extends StatelessWidget {
               onTap: onChooseOnMap!,
               isFirst: onYourLocation == null,
               isLast: true,
+              isLoading: isLoadingChooseOnMap,
+              isBusy: isBusy,
             ),
         ],
       ),
@@ -993,6 +1014,9 @@ class _QuickActionItem extends StatelessWidget {
   final bool isLast;
   final bool isLoading;
 
+  /// A pick is pending on some row: this one is disabled too.
+  final bool isBusy;
+
   const _QuickActionItem({
     required this.icon,
     required this.iconColor,
@@ -1001,6 +1025,7 @@ class _QuickActionItem extends StatelessWidget {
     this.isFirst = false,
     this.isLast = false,
     this.isLoading = false,
+    this.isBusy = false,
   });
 
   @override
@@ -1011,7 +1036,7 @@ class _QuickActionItem extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: isLoading ? null : onTap,
+        onTap: (isLoading || isBusy) ? null : onTap,
         borderRadius: BorderRadius.vertical(
           top: isFirst ? const Radius.circular(16) : Radius.zero,
           bottom: isLast ? const Radius.circular(16) : Radius.zero,
