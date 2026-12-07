@@ -129,6 +129,8 @@ class _SettingsHeader extends StatelessWidget {
   }
 }
 
+const double _sectionSpacing = 24;
+
 /// Settings content with staggered animations
 class _SettingsContent extends StatefulWidget {
   const _SettingsContent();
@@ -202,141 +204,133 @@ class _SettingsContentState extends State<_SettingsContent>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Language settings card
-          _buildAnimatedItem(index: 0, child: const _LanguageSettingsCard()),
+          // Language settings section
+          _buildAnimatedItem(index: 0, child: const _LanguageSettingsSection()),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: _sectionSpacing),
 
-          // Theme settings card
-          _buildAnimatedItem(index: 1, child: const _ThemeSettingsCard()),
+          // Theme settings section
+          _buildAnimatedItem(index: 1, child: const _ThemeSettingsSection()),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: _sectionSpacing),
 
-          // Routing settings card (before maps)
+          // Routing settings section (before maps)
           if (hasRoutingChoice) ...[
-            _buildAnimatedItem(index: 2, child: const _RoutingSettingsCard()),
+            _buildAnimatedItem(
+              index: 2,
+              child: const _RoutingSettingsSection(),
+            ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: _sectionSpacing),
           ],
 
-          // Map settings card
+          // Map settings section
           if (hasMapChoice) ...[
-            _buildAnimatedItem(index: 3, child: const _MapSettingsCard()),
+            _buildAnimatedItem(index: 3, child: const _MapSettingsSection()),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: _sectionSpacing),
           ],
 
-          // Privacy settings card
-          _buildAnimatedItem(index: 4, child: const _PrivacySettingsCard()),
+          // Privacy settings section
+          _buildAnimatedItem(index: 4, child: const _PrivacySettingsSection()),
         ],
       ),
     );
   }
 }
 
-/// Language settings card with modern styling
-class _LanguageSettingsCard extends StatelessWidget {
-  const _LanguageSettingsCard();
+/// Language options as a vertical list of option cards
+class _LanguageSettingsSection extends StatelessWidget {
+  const _LanguageSettingsSection();
 
   @override
   Widget build(BuildContext context) {
     final settingsL10n = SettingsLocalizations.of(context);
     final localeManager = LocaleManager.watch(context);
 
-    final locales = localeManager.supportedLocales;
-
-    return _SettingsCard(
-      icon: Icons.translate_rounded,
-      iconColor: Colors.blue,
+    return _SettingsSection(
       title: settingsL10n.settingsLanguage,
       subtitle: settingsL10n.settingsSelectLanguage,
-      child: Column(
-        children: [
-          for (int i = 0; i < locales.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            _LanguageOption(
-              languageCode: locales[i].languageCode,
-              languageName: localeManager.displayName(locales[i].languageCode),
-              isSelected: localeManager.currentLocale.languageCode ==
-                  locales[i].languageCode,
-              onSelect: () {
-                HapticFeedback.selectionClick();
-                localeManager.setLocaleByCode(locales[i].languageCode);
-              },
-            ),
-          ],
-        ],
-      ),
+      options: [
+        for (final locale in localeManager.supportedLocales)
+          _OptionCard(
+            icon: Icons.language_rounded,
+            title: localeManager.displayName(locale.languageCode),
+            description: locale.languageCode.toUpperCase(),
+            isSelected:
+                localeManager.currentLocale.languageCode == locale.languageCode,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              localeManager.setLocaleByCode(locale.languageCode);
+            },
+          ),
+      ],
     );
   }
 }
 
-/// Theme settings card with modern styling
-class _ThemeSettingsCard extends StatelessWidget {
-  const _ThemeSettingsCard();
+/// Theme options as a vertical list of option cards
+class _ThemeSettingsSection extends StatelessWidget {
+  const _ThemeSettingsSection();
 
   @override
   Widget build(BuildContext context) {
     final settingsL10n = SettingsLocalizations.of(context);
     final themeManager = ThemeManager.watch(context);
 
-    return _SettingsCard(
-      icon: Icons.palette_rounded,
-      iconColor: Colors.purple,
+    _OptionCard themeOption(
+      IconData icon,
+      String label,
+      bool isSelected,
+      ThemeMode mode,
+    ) {
+      return _OptionCard(
+        icon: icon,
+        title: label,
+        isSelected: isSelected,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          themeManager.setThemeMode(mode);
+        },
+      );
+    }
+
+    return _SettingsSection(
       title: settingsL10n.settingsTheme,
       subtitle: settingsL10n.settingsSelectTheme,
-      child: Row(
-        children: [
-          Expanded(
-            child: _ThemeOptionChip(
-              icon: Icons.light_mode_rounded,
-              label: settingsL10n.settingsThemeLight,
-              isSelected: themeManager.isLight,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                themeManager.setThemeMode(ThemeMode.light);
-              },
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _ThemeOptionChip(
-              icon: Icons.dark_mode_rounded,
-              label: settingsL10n.settingsThemeDark,
-              isSelected: themeManager.isDark,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                themeManager.setThemeMode(ThemeMode.dark);
-              },
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _ThemeOptionChip(
-              icon: Icons.auto_mode_rounded,
-              label: settingsL10n.settingsThemeSystem,
-              isSelected: themeManager.isSystem,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                themeManager.setThemeMode(ThemeMode.system);
-              },
-            ),
-          ),
-        ],
-      ),
+      options: [
+        themeOption(
+          Icons.light_mode_rounded,
+          settingsL10n.settingsThemeLight,
+          themeManager.isLight,
+          ThemeMode.light,
+        ),
+        themeOption(
+          Icons.dark_mode_rounded,
+          settingsL10n.settingsThemeDark,
+          themeManager.isDark,
+          ThemeMode.dark,
+        ),
+        themeOption(
+          Icons.auto_mode_rounded,
+          settingsL10n.settingsThemeSystem,
+          themeManager.isSystem,
+          ThemeMode.system,
+        ),
+      ],
     );
   }
 }
 
-/// Map settings card with modern styling
-class _MapSettingsCard extends StatefulWidget {
-  const _MapSettingsCard();
+/// Map engine options, filtered by the online/offline toggle
+class _MapSettingsSection extends StatefulWidget {
+  const _MapSettingsSection();
 
   @override
-  State<_MapSettingsCard> createState() => _MapSettingsCardState();
+  State<_MapSettingsSection> createState() => _MapSettingsSectionState();
 }
 
-class _MapSettingsCardState extends State<_MapSettingsCard> {
+class _MapSettingsSectionState extends State<_MapSettingsSection> {
   bool _showOnline = true;
 
   @override
@@ -367,126 +361,147 @@ class _MapSettingsCardState extends State<_MapSettingsCard> {
         .where((e) => !e.value.runtimeType.toString().contains('Offline'))
         .toList();
 
-    final hasOffline = offlineEngines.isNotEmpty;
-    final hasOnline = onlineEngines.isNotEmpty;
-    final showToggle = hasOffline && hasOnline;
-
+    final showToggle = offlineEngines.isNotEmpty && onlineEngines.isNotEmpty;
     final filteredEngines = _showOnline ? onlineEngines : offlineEngines;
 
-    return _SettingsCard(
-      icon: Icons.map_rounded,
-      iconColor: Colors.teal,
+    return _SettingsSection(
       title: settingsL10n.settingsMap,
       subtitle: settingsL10n.settingsSelectMapType,
-      child: Column(
-        children: [
-          // Online/Offline toggle (only if both types exist)
-          if (showToggle) ...[
-            MapOnlineOfflineToggle(
+      // Online/Offline toggle (only if both types exist)
+      toggle: showToggle
+          ? MapOnlineOfflineToggle(
               showOnline: _showOnline,
               onToggle: (value) {
                 setState(() {
                   _showOnline = value;
                 });
               },
-            ),
-            const SizedBox(height: 12),
-          ],
-          // Filtered map engines
-          ...filteredEngines.asMap().entries.map((outerEntry) {
-            final displayIndex = outerEntry.key;
-            final engineEntry = outerEntry.value;
-            final actualIndex = engineEntry.key;
-            final engine = engineEntry.value;
-
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: displayIndex < filteredEngines.length - 1 ? 8 : 0,
-              ),
-              child: _EngineOptionTile(
-                name: engine.localizedName(context),
-                description: engine.localizedDescription(context),
-                icon: Icons.layers_rounded,
-                isSelected: actualIndex == mapEngineManager.currentIndex,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  mapEngineManager.setEngineByIndex(actualIndex);
-                },
-              ),
-            );
-          }),
-        ],
-      ),
+            )
+          : null,
+      options: [
+        for (final entry in filteredEngines)
+          _OptionCard(
+            icon: Icons.layers_rounded,
+            title: entry.value.localizedName(context),
+            description: entry.value.localizedDescription(context),
+            isSelected: entry.key == mapEngineManager.currentIndex,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              mapEngineManager.setEngineByIndex(entry.key);
+            },
+          ),
+      ],
     );
   }
 }
 
-/// Routing settings card with modern styling
-class _RoutingSettingsCard extends StatelessWidget {
-  const _RoutingSettingsCard();
+/// Routing engine options
+class _RoutingSettingsSection extends StatelessWidget {
+  const _RoutingSettingsSection();
 
   @override
   Widget build(BuildContext context) {
     final settingsL10n = SettingsLocalizations.of(context);
     final routingEngineManager = routing.RoutingEngineManager.watch(context);
 
-    return _SettingsCard(
-      icon: Icons.route_rounded,
-      iconColor: Colors.indigo,
+    return _SettingsSection(
       title: settingsL10n.settingsRouting,
       subtitle: settingsL10n.settingsSelectRoutingEngine,
-      child: Column(
-        children: routingEngineManager.engines.asMap().entries.map((entry) {
-          final index = entry.key;
-          final engine = entry.value;
-          final isOffline = !engine.requiresInternet;
+      options: [
+        for (final entry in routingEngineManager.engines.asMap().entries)
+          _routingOption(
+            context,
+            engine: entry.value,
+            isSelected: entry.key == routingEngineManager.currentIndex,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              routingEngineManager.setEngineByIndex(entry.key);
+            },
+          ),
+      ],
+    );
+  }
 
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: index < routingEngineManager.engines.length - 1 ? 8 : 0,
-            ),
-            child: _EngineOptionTile(
-              name: engine.localizedName(context),
-              description: engine.localizedDescription(context),
-              // The connectivity requirement is what users actually
-              // choose on, so it gets its own line instead of being
-              // buried in the description (#921).
-              badge: isOffline
-                  ? settingsL10n.settingsWorksOffline
-                  : settingsL10n.settingsNeedsInternet,
-              badgeIcon: isOffline
-                  ? Icons.wifi_off_rounded
-                  : Icons.public_rounded,
-              icon: isOffline
-                  ? Icons.offline_bolt_rounded
-                  : Icons.cloud_rounded,
-              isSelected: index == routingEngineManager.currentIndex,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                routingEngineManager.setEngineByIndex(index);
-              },
-            ),
-          );
-        }).toList(),
-      ),
+  _OptionCard _routingOption(
+    BuildContext context, {
+    required routing.IRoutingProvider engine,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    final settingsL10n = SettingsLocalizations.of(context);
+    final isOffline = !engine.requiresInternet;
+
+    return _OptionCard(
+      icon: isOffline ? Icons.offline_bolt_rounded : Icons.cloud_rounded,
+      title: engine.localizedName(context),
+      description: engine.localizedDescription(context),
+      // The connectivity requirement is what users actually
+      // choose on, so it gets its own line instead of being
+      // buried in the description (#921).
+      badge: isOffline
+          ? settingsL10n.settingsWorksOffline
+          : settingsL10n.settingsNeedsInternet,
+      badgeIcon: isOffline ? Icons.wifi_off_rounded : Icons.public_rounded,
+      isSelected: isSelected,
+      onTap: onTap,
     );
   }
 }
 
-/// Base settings card with consistent styling
-class _SettingsCard extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
+/// Privacy option with a switch
+class _PrivacySettingsSection extends StatelessWidget {
+  const _PrivacySettingsSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final settingsL10n = SettingsLocalizations.of(context);
+    final privacyConsentManager = PrivacyConsentManager.maybeWatch(context);
+
+    // If no PrivacyConsentManager is registered, don't show this section
+    if (privacyConsentManager == null) {
+      return const SizedBox.shrink();
+    }
+
+    void onToggle(bool value) {
+      HapticFeedback.selectionClick();
+      if (value) {
+        privacyConsentManager.showConsentOverlay();
+      } else {
+        privacyConsentManager.declineConsent();
+      }
+    }
+
+    final isEnabled = privacyConsentManager.isAccepted;
+
+    return _SettingsSection(
+      title: settingsL10n.settingsPrivacy,
+      subtitle: settingsL10n.settingsPrivacySubtitle,
+      options: [
+        _OptionCard(
+          icon: Icons.analytics_rounded,
+          title: settingsL10n.settingsPrivacyShareData,
+          description: settingsL10n.settingsPrivacyShareDataDescription,
+          isSelected: isEnabled,
+          onTap: () => onToggle(!isEnabled),
+          trailing: Switch.adaptive(value: isEnabled, onChanged: onToggle),
+        ),
+      ],
+    );
+  }
+}
+
+/// Plain section: title and subtitle in the primary color, then its options
+class _SettingsSection extends StatelessWidget {
   final String title;
   final String subtitle;
-  final Widget child;
+  final Widget? toggle;
+  final List<Widget> options;
 
-  const _SettingsCard({
-    required this.icon,
-    required this.iconColor,
+  const _SettingsSection({
     required this.title,
     required this.subtitle,
-    required this.child,
+    required this.options,
+    this.toggle,
   });
 
   @override
@@ -494,281 +509,56 @@ class _SettingsCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.08),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(19),
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(icon, color: iconColor, size: 26),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: colorScheme.primary,
           ),
-          // Content
-          Padding(padding: const EdgeInsets.all(16), child: child),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (toggle != null) ...[toggle!, const SizedBox(height: 12)],
+        for (int i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          options[i],
         ],
-      ),
+      ],
     );
   }
 }
 
-/// Language option with selection state
-class _LanguageOption extends StatelessWidget {
-  final String languageCode;
-  final String languageName;
-  final bool isSelected;
-  final VoidCallback onSelect;
-
-  const _LanguageOption({
-    required this.languageCode,
-    required this.languageName,
-    required this.isSelected,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Material(
-      color: isSelected
-          ? colorScheme.primaryContainer.withValues(alpha: 0.5)
-          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onSelect,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary.withValues(alpha: 0.5)
-                  : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
-          child: Row(
-            children: [
-              // Language icon
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? colorScheme.primary.withValues(alpha: 0.15)
-                      : colorScheme.surface,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.language_rounded,
-                  size: 22,
-                  color: isSelected
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: 14),
-              // Language info
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      languageName,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    Text(
-                      languageCode.toUpperCase(),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              // Selection indicator
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: isSelected ? colorScheme.primary : Colors.transparent,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSelected
-                        ? colorScheme.primary
-                        : colorScheme.outlineVariant,
-                    width: 2,
-                  ),
-                ),
-                child: isSelected
-                    ? Icon(
-                        Icons.check_rounded,
-                        size: 16,
-                        color: colorScheme.onPrimary,
-                      )
-                    : null,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Theme option chip with icon
-class _ThemeOptionChip extends StatelessWidget {
+/// The one card every option uses: icon, texts, and a selection indicator
+/// (or a custom [trailing] widget such as a switch).
+class _OptionCard extends StatelessWidget {
   final IconData icon;
-  final String label;
+  final String title;
+  final String? description;
   final bool isSelected;
   final VoidCallback onTap;
-
-  const _ThemeOptionChip({
-    required this.icon,
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Material(
-      color: isSelected
-          ? colorScheme.primaryContainer
-          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary.withValues(alpha: 0.5)
-                  : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
-          child: Column(
-            children: [
-              Icon(
-                icon,
-                size: 28,
-                color: isSelected
-                    ? colorScheme.onPrimaryContainer
-                    : colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected
-                      ? colorScheme.onPrimaryContainer
-                      : colorScheme.onSurfaceVariant,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (isSelected) ...[
-                const SizedBox(height: 6),
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Engine option tile with description (used for map and routing engines)
-class _EngineOptionTile extends StatelessWidget {
-  final String name;
-  final String description;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
+  final Widget? trailing;
 
   /// Optional one-line qualifier under the description (e.g. whether the
-  /// option needs a connection). Map engines don't set it.
+  /// option needs a connection).
   final String? badge;
   final IconData? badgeIcon;
 
-  const _EngineOptionTile({
-    required this.name,
-    required this.description,
+  const _OptionCard({
     required this.icon,
+    required this.title,
     required this.isSelected,
     required this.onTap,
+    this.description,
+    this.trailing,
     this.badge,
     this.badgeIcon,
   });
@@ -780,8 +570,8 @@ class _EngineOptionTile extends StatelessWidget {
 
     return Material(
       color: isSelected
-          ? colorScheme.primaryContainer.withValues(alpha: 0.5)
-          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+          ? colorScheme.primary.withValues(alpha: 0.12)
+          : colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -792,14 +582,13 @@ class _EngineOptionTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: isSelected
-                  ? colorScheme.primary.withValues(alpha: 0.5)
-                  : Colors.transparent,
+                  ? colorScheme.primary
+                  : colorScheme.outlineVariant,
               width: 1.5,
             ),
           ),
           child: Row(
             children: [
-              // Engine icon
               Container(
                 width: 44,
                 height: 44,
@@ -818,26 +607,26 @@ class _EngineOptionTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 14),
-              // Map info
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name,
+                      title,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: colorScheme.onSurface,
                       ),
                     ),
-                    Text(
-                      description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                    if (description != null)
+                      Text(
+                        description!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 3,
+                        overflow: TextOverflow.fade,
                       ),
-                      maxLines: 3,
-                      overflow: TextOverflow.fade,
-                    ),
                     if (badge != null) ...[
                       const SizedBox(height: 4),
                       Row(
@@ -869,161 +658,41 @@ class _EngineOptionTile extends StatelessWidget {
                   ],
                 ),
               ),
-              // Selection indicator
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: isSelected ? colorScheme.primary : Colors.transparent,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSelected
-                        ? colorScheme.primary
-                        : colorScheme.outlineVariant,
-                    width: 2,
-                  ),
-                ),
-                child: isSelected
-                    ? Icon(
-                        Icons.check_rounded,
-                        size: 16,
-                        color: colorScheme.onPrimary,
-                      )
-                    : null,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Privacy settings card with toggle
-class _PrivacySettingsCard extends StatelessWidget {
-  const _PrivacySettingsCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final settingsL10n = SettingsLocalizations.of(context);
-    final privacyConsentManager = PrivacyConsentManager.maybeWatch(context);
-
-    // If no PrivacyConsentManager is registered, don't show this card
-    if (privacyConsentManager == null) {
-      return const SizedBox.shrink();
-    }
-
-    return _SettingsCard(
-      icon: Icons.privacy_tip_rounded,
-      iconColor: Colors.orange,
-      title: settingsL10n.settingsPrivacy,
-      subtitle: settingsL10n.settingsPrivacySubtitle,
-      child: _PrivacyToggleTile(
-        title: settingsL10n.settingsPrivacyShareData,
-        description: settingsL10n.settingsPrivacyShareDataDescription,
-        isEnabled: privacyConsentManager.isAccepted,
-        onToggle: (value) {
-          HapticFeedback.selectionClick();
-          if (value) {
-            privacyConsentManager.showConsentOverlay();
-          } else {
-            privacyConsentManager.declineConsent();
-          }
-        },
-      ),
-    );
-  }
-}
-
-/// Toggle tile for privacy settings
-class _PrivacyToggleTile extends StatelessWidget {
-  final String title;
-  final String description;
-  final bool isEnabled;
-  final ValueChanged<bool> onToggle;
-
-  const _PrivacyToggleTile({
-    required this.title,
-    required this.description,
-    required this.isEnabled,
-    required this.onToggle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Material(
-      color: isEnabled
-          ? colorScheme.primaryContainer.withValues(alpha: 0.5)
-          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: () => onToggle(!isEnabled),
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isEnabled
-                  ? colorScheme.primary.withValues(alpha: 0.5)
-                  : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
-          child: Row(
-            children: [
-              // Icon
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: isEnabled
-                      ? colorScheme.primary.withValues(alpha: 0.15)
-                      : colorScheme.surface,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.analytics_rounded,
-                  color: isEnabled
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 14),
-              // Info
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               const SizedBox(width: 8),
-              // Switch
-              Switch.adaptive(value: isEnabled, onChanged: onToggle),
+              trailing ?? _SelectionIndicator(isSelected: isSelected),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Circular check shown at the right of a selected option
+class _SelectionIndicator extends StatelessWidget {
+  final bool isSelected;
+
+  const _SelectionIndicator({required this.isSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        color: isSelected ? colorScheme.primary : Colors.transparent,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: isSelected ? colorScheme.primary : colorScheme.outlineVariant,
+          width: 2,
+        ),
+      ),
+      child: isSelected
+          ? Icon(Icons.check_rounded, size: 16, color: colorScheme.onPrimary)
+          : null,
     );
   }
 }
