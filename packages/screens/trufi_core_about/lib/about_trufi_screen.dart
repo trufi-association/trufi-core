@@ -1,10 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:trufi_core_feedback/trufi_core_feedback.dart';
 import 'package:trufi_core_interfaces/trufi_core_interfaces.dart';
 import 'package:trufi_core_utils/trufi_core_utils.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'l10n/about_localizations.dart';
+
+/// Opt-in support section of the About screen: a "Send feedback" button, the
+/// contact email and the social links. Enabling it also retitles the screen
+/// to "Support".
+class AboutSupportConfig {
+  final FeedbackConfig feedback;
+  final List<SocialMediaLink> socialMediaLinks;
+
+  const AboutSupportConfig({
+    required this.feedback,
+    this.socialMediaLinks = const [],
+  });
+}
 
 /// About screen configuration
 class AboutScreenConfig {
@@ -23,6 +37,11 @@ class AboutScreenConfig {
   /// Pass an explicit list to control exactly which sections appear.
   final List<Widget>? sections;
 
+  /// When set, adds the support section above the Licenses button, replaces
+  /// the default Contact section and retitles the screen to "Support".
+  /// When null, the screen is unchanged.
+  final AboutSupportConfig? support;
+
   const AboutScreenConfig({
     required this.appName,
     required this.cityName,
@@ -34,6 +53,7 @@ class AboutScreenConfig {
     this.twitterUrl,
     this.facebookUrl,
     this.sections,
+    this.support,
   });
 }
 
@@ -70,8 +90,15 @@ class AboutTrufiScreen extends TrufiScreen {
 
   @override
   String getLocalizedTitle(BuildContext context) {
-    return AboutLocalizations.of(context).menuAbout;
+    return _screenTitle(context, config);
   }
+}
+
+String _screenTitle(BuildContext context, AboutScreenConfig config) {
+  final localization = AboutLocalizations.of(context);
+  return config.support == null
+      ? localization.menuAbout
+      : localization.menuSupport;
 }
 
 /// About screen widget with modern design
@@ -91,7 +118,6 @@ class _AboutContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final localization = AboutLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
@@ -101,7 +127,7 @@ class _AboutContent extends StatelessWidget {
           children: [
             // Modern header
             _AboutHeader(
-              title: localization.menuAbout,
+              title: _screenTitle(context, config),
               onMenuPressed: () => _tryOpenDrawer(context),
             ),
             // Content
@@ -335,7 +361,8 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
         ),
       ),
 
-      // Contact section
+      // Contact section (the support card carries the email instead)
+      if (config.support == null)
       AboutSectionCard(
         icon: Icons.mail_rounded,
         iconColor: Colors.orange,
@@ -353,11 +380,70 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
     ];
   }
 
+  Widget _buildSupportSection(
+    BuildContext context,
+    AboutSupportConfig support,
+  ) {
+    final localization = AboutLocalizations.of(context);
+    final config = widget.config;
+
+    return AboutSectionCard(
+      icon: Icons.support_agent_rounded,
+      iconColor: Colors.orange,
+      title: localization.aboutSupportTitle,
+      child: Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _openFeedback(support.feedback),
+              icon: const Icon(Icons.open_in_new_rounded, size: 20),
+              label: Text(localization.aboutSupportSendFeedback),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          AboutLinkTile(
+            icon: Icons.email_rounded,
+            iconColor: Colors.indigo,
+            title: config.emailContact,
+            onTap: () => _openUrl(
+              'mailto:${config.emailContact}?subject=${config.appName} Feedback',
+            ),
+          ),
+          if (support.socialMediaLinks.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                for (final link in support.socialMediaLinks)
+                  IconButton(
+                    icon: link.icon,
+                    tooltip: link.label ?? link.url,
+                    onPressed: () => launchUrl(Uri.parse(link.url)),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final localization = AboutLocalizations.of(context);
-    final sectionWidgets =
-        widget.config.sections ?? _buildDefaultSections(context);
+    final support = widget.config.support;
+    final sectionWidgets = [
+      ...(widget.config.sections ?? _buildDefaultSections(context)),
+      if (support != null) _buildSupportSection(context, support),
+    ];
     final totalItems = sectionWidgets.length + 2; // hero + sections + licenses
 
     return SingleChildScrollView(
@@ -521,6 +607,15 @@ class _AboutHeroCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Open the feedback form like the Feedback screen's own button does.
+Future<void> _openFeedback(FeedbackConfig feedback) {
+  HapticFeedback.lightImpact();
+  return launchUrl(
+    Uri.parse(feedback.feedbackUrl),
+    mode: LaunchMode.externalApplication,
+  );
 }
 
 /// Launch a URL externally with haptic feedback

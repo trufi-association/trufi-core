@@ -551,6 +551,13 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
+  trufi_core_feedback:
+    dependency: "direct overridden"
+    description:
+      path: "../../trufi_core_feedback"
+      relative: true
+    source: path
+    version: "1.0.0"
   trufi_core_interfaces:
     dependency: "direct overridden"
     description:

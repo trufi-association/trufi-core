@@ -41,7 +41,16 @@ class AboutLocalizationsDe extends AboutLocalizations {
   String get aboutSendFeedback => 'Sende uns Dein Feedback';
 
   @override
+  String get aboutSupportSendFeedback => 'Feedback senden';
+
+  @override
+  String get aboutSupportTitle => 'Kontakt';
+
+  @override
   String get menuAbout => 'Über Uns';
+
+  @override
+  String get menuSupport => 'Support';
 
   @override
   String tagline(String city) {
