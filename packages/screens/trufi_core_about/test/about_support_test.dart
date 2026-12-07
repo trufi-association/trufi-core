@@ -106,6 +106,13 @@ void main() {
   });
 
   group('without support', () {
+    test('uses the info icon in the drawer', () {
+      expect(
+        AboutTrufiScreen(config: _config()).menuItem!.icon,
+        Icons.info_outline,
+      );
+    });
+
     testWidgets('keeps the coloured sections', (tester) async {
       await _pump(tester, locale: const Locale('en'));
 
@@ -162,6 +169,13 @@ void main() {
   });
 
   group('with support', () {
+    test('uses the help icon in the drawer', () {
+      expect(
+        AboutTrufiScreen(config: _config(support: _support)).menuItem!.icon,
+        Icons.help_outline,
+      );
+    });
+
     testWidgets('sections are flat: no per-section colours', (tester) async {
       await _pump(tester, locale: const Locale('en'), support: _support);
 

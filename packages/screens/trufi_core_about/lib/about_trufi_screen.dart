@@ -80,8 +80,9 @@ class AboutTrufiScreen extends TrufiScreen {
   ];
 
   @override
-  ScreenMenuItem? get menuItem => const ScreenMenuItem(
-    icon: Icons.info_outline,
+  ScreenMenuItem? get menuItem => ScreenMenuItem(
+    // The screen reads as "Support" with the opt-in, so it gets a help icon.
+    icon: config.support == null ? Icons.info_outline : Icons.help_outline,
     order: 900,
     showDividerBefore: true,
   );
