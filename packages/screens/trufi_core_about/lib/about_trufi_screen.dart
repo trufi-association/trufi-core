@@ -6,6 +6,21 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'l10n/about_localizations.dart';
 
+/// Opt-in support section of the About screen: a "Send feedback" button, the
+/// contact email and the social links. Enabling it also retitles the screen
+/// to "Support".
+class AboutSupportConfig {
+  /// Feedback form URL; the app passes the same one as its
+  /// `FeedbackConfig.feedbackUrl`.
+  final String feedbackUrl;
+  final List<SocialMediaLink> socialMediaLinks;
+
+  const AboutSupportConfig({
+    required this.feedbackUrl,
+    this.socialMediaLinks = const [],
+  });
+}
+
 /// About screen configuration
 class AboutScreenConfig {
   final String appName;
@@ -23,6 +38,13 @@ class AboutScreenConfig {
   /// Pass an explicit list to control exactly which sections appear.
   final List<Widget>? sections;
 
+  /// When set, adds the support section above the Licenses button, replaces
+  /// the default Contact section and retitles the screen to "Support".
+  /// When null, the screen is unchanged. When set, every [AboutSectionCard]
+  /// and [AboutLinkTile] on the screen, custom [sections] included, renders in
+  /// the flat Settings style instead of its coloured one.
+  final AboutSupportConfig? support;
+
   const AboutScreenConfig({
     required this.appName,
     required this.cityName,
@@ -34,6 +56,7 @@ class AboutScreenConfig {
     this.twitterUrl,
     this.facebookUrl,
     this.sections,
+    this.support,
   });
 }
 
@@ -59,8 +82,9 @@ class AboutTrufiScreen extends TrufiScreen {
   ];
 
   @override
-  ScreenMenuItem? get menuItem => const ScreenMenuItem(
-    icon: Icons.info_outline,
+  ScreenMenuItem? get menuItem => ScreenMenuItem(
+    // The screen reads as "Support" with the opt-in, so it gets a help icon.
+    icon: config.support == null ? Icons.info_outline : Icons.help_outline,
     order: 900,
     showDividerBefore: true,
   );
@@ -70,8 +94,15 @@ class AboutTrufiScreen extends TrufiScreen {
 
   @override
   String getLocalizedTitle(BuildContext context) {
-    return AboutLocalizations.of(context).menuAbout;
+    return _screenTitle(context, config);
   }
+}
+
+String _screenTitle(BuildContext context, AboutScreenConfig config) {
+  final localization = AboutLocalizations.of(context);
+  return config.support == null
+      ? localization.menuAbout
+      : localization.menuSupport;
 }
 
 /// About screen widget with modern design
@@ -91,7 +122,6 @@ class _AboutContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final localization = AboutLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
@@ -101,7 +131,7 @@ class _AboutContent extends StatelessWidget {
           children: [
             // Modern header
             _AboutHeader(
-              title: localization.menuAbout,
+              title: _screenTitle(context, config),
               onMenuPressed: () => _tryOpenDrawer(context),
             ),
             // Content
@@ -251,7 +281,9 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.3),
+                color: config.support == null
+                    ? colorScheme.primaryContainer.withValues(alpha: 0.3)
+                    : colorScheme.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -335,7 +367,8 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
         ),
       ),
 
-      // Contact section
+      // Contact section (the support card carries the email instead)
+      if (config.support == null)
       AboutSectionCard(
         icon: Icons.mail_rounded,
         iconColor: Colors.orange,
@@ -353,14 +386,73 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
     ];
   }
 
+  Widget _buildSupportSection(
+    BuildContext context,
+    AboutSupportConfig support,
+  ) {
+    final localization = AboutLocalizations.of(context);
+    final config = widget.config;
+
+    return AboutSectionCard(
+      icon: Icons.support_agent_rounded,
+      iconColor: Colors.orange,
+      title: localization.aboutSupportTitle,
+      child: Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _openFeedback(support.feedbackUrl),
+              icon: const Icon(Icons.open_in_new_rounded, size: 20),
+              label: Text(localization.aboutSupportSendFeedback),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          AboutLinkTile(
+            icon: Icons.email_rounded,
+            iconColor: Colors.indigo,
+            title: config.emailContact,
+            onTap: () => _openUrl(
+              'mailto:${config.emailContact}?subject=${config.appName} Feedback',
+            ),
+          ),
+          if (support.socialMediaLinks.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                for (final link in support.socialMediaLinks)
+                  IconButton(
+                    icon: link.icon,
+                    tooltip: link.label ?? link.url,
+                    onPressed: () => launchUrl(Uri.parse(link.url)),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final localization = AboutLocalizations.of(context);
-    final sectionWidgets =
-        widget.config.sections ?? _buildDefaultSections(context);
+    final support = widget.config.support;
+    final sectionWidgets = [
+      ...(widget.config.sections ?? _buildDefaultSections(context)),
+      if (support != null) _buildSupportSection(context, support),
+    ];
     final totalItems = sectionWidgets.length + 2; // hero + sections + licenses
 
-    return SingleChildScrollView(
+    final scroll = SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(
         children: [
@@ -379,7 +471,11 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
               totalItems: totalItems,
               child: sectionWidgets[i],
             ),
-            SizedBox(height: i < sectionWidgets.length - 1 ? 16 : 24),
+            SizedBox(
+              height: i < sectionWidgets.length - 1
+                  ? (support == null ? 16 : 24)
+                  : 24,
+            ),
           ],
 
           // Licenses button (always last)
@@ -412,7 +508,23 @@ class _AboutScrollContentState extends State<_AboutScrollContent>
         ],
       ),
     );
+    // With the support opt-in the sections are flat, like the Settings screen;
+    // without it the screen keeps its coloured sections.
+    return support == null ? scroll : _FlatAboutStyle(child: scroll);
   }
+}
+
+/// Marks a subtree whose [AboutSectionCard]s and [AboutLinkTile]s render flat:
+/// section title in the primary colour, uniform neutral cards, no per-section
+/// colours. Only the opt-in support layout sets it.
+class _FlatAboutStyle extends InheritedWidget {
+  const _FlatAboutStyle({required super.child});
+
+  static bool isFlat(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FlatAboutStyle>() != null;
+
+  @override
+  bool updateShouldNotify(_FlatAboutStyle oldWidget) => false;
 }
 
 /// Hero card with app logo and info
@@ -523,6 +635,15 @@ class _AboutHeroCard extends StatelessWidget {
   }
 }
 
+/// Open the feedback form like the Feedback screen's own button does.
+Future<void> _openFeedback(String feedbackUrl) {
+  HapticFeedback.lightImpact();
+  return launchUrl(
+    Uri.parse(feedbackUrl),
+    mode: LaunchMode.externalApplication,
+  );
+}
+
 /// Launch a URL externally with haptic feedback
 Future<void> _openUrl(String url) async {
   HapticFeedback.lightImpact();
@@ -532,7 +653,10 @@ Future<void> _openUrl(String url) async {
   }
 }
 
-/// Section card with colored header — reusable building block for About sections
+/// Section card with colored header — reusable building block for About sections.
+///
+/// With the support opt-in the card renders flat (a title in the primary
+/// colour, no box) and [icon] and [iconColor] are not used.
 class AboutSectionCard extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
@@ -551,6 +675,26 @@ class AboutSectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+
+    if (_FlatAboutStyle.isFlat(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(width: double.infinity, child: child),
+        ],
+      );
+    }
 
     return Container(
       width: double.infinity,
@@ -625,25 +769,40 @@ class AboutLinkTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final flat = _FlatAboutStyle.isFlat(context);
 
     return Material(
-      color: iconColor.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(12),
+      color: flat
+          ? colorScheme.surfaceContainerLow
+          : iconColor.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(flat ? 14 : 12),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(flat ? 14 : 12),
         child: Container(
           padding: const EdgeInsets.all(14),
+          decoration: flat
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                )
+              : null,
           child: Row(
             children: [
               Container(
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.15),
+                  color: flat
+                      ? colorScheme.surfaceContainerHighest
+                      : iconColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 20, color: iconColor),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: flat ? colorScheme.onSurfaceVariant : iconColor,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(

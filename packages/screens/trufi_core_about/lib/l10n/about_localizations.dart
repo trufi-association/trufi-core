@@ -154,11 +154,29 @@ abstract class AboutLocalizations {
   /// **'Send us feedback'**
   String get aboutSendFeedback;
 
+  /// Button label in the support section that opens the feedback form
+  ///
+  /// In en, this message translates to:
+  /// **'Send feedback'**
+  String get aboutSupportSendFeedback;
+
+  /// Title for the support section
+  ///
+  /// In en, this message translates to:
+  /// **'Contact us'**
+  String get aboutSupportTitle;
+
   /// Menu item that shows the about page
   ///
   /// In en, this message translates to:
   /// **'About us'**
   String get menuAbout;
+
+  /// Title of the about page when the support section is enabled
+  ///
+  /// In en, this message translates to:
+  /// **'Support'**
+  String get menuSupport;
 
   /// A short marketing sentence that describes the app
   ///

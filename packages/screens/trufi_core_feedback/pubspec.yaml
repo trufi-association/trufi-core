@@ -20,6 +20,8 @@ dependencies:
   trufi_core_utils: ^1.0.0
 
 dev_dependencies:
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^6.0.0
 
 flutter:
