@@ -41,12 +41,13 @@ void main() {
     bool initiallyEnabled = true,
     bool Function()? isVisible,
     StorageService? storage,
+    Duration pollInterval = _tick,
   }) => LiveRoutesController(
     provider: OtpVehiclePositionsProvider(endpoint: 'http://otp', link: link),
     initiallyEnabled: initiallyEnabled,
     storage: storage ?? SharedPreferencesStorage(),
     now: () => clock,
-    pollInterval: _tick,
+    pollInterval: pollInterval,
     isVisible: isVisible,
   );
 
@@ -218,6 +219,77 @@ void main() {
       final requestsWhenHidden = link.requests;
       await Future<void>.delayed(_tick * 5);
       expect(link.requests, requestsWhenHidden);
+    });
+  });
+
+  group('visibility changes', () {
+    const longInterval = Duration(hours: 1);
+
+    test('turning the switch on fetches at once while hidden', () async {
+      controller = build(
+        initiallyEnabled: false,
+        isVisible: () => false,
+        pollInterval: longInterval,
+      );
+      await controller.initialize();
+
+      await controller.setEnabled(true);
+      await _until(() => link.requests == 1);
+
+      expect(link.requests, 1);
+    });
+
+    test('a poll skipped while hidden runs when told it is visible', () async {
+      var isVisible = false;
+      controller = build(
+        isVisible: () => isVisible,
+        pollInterval: longInterval,
+      );
+      await controller.initialize();
+      expect(link.requests, 0);
+
+      isVisible = true;
+      controller.resumePendingPoll();
+      await _until(() => link.requests == 1);
+
+      expect(link.requests, 1);
+    });
+
+    test('resuming while still hidden makes no request', () async {
+      controller = build(isVisible: () => false, pollInterval: longInterval);
+      await controller.initialize();
+
+      controller.resumePendingPoll();
+      await Future<void>.delayed(_tick * 3);
+
+      expect(link.requests, 0);
+    });
+
+    test('without a skipped poll, resuming makes no request', () async {
+      controller = build(pollInterval: longInterval);
+      await controller.initialize();
+      await _until(() => link.requests == 1);
+
+      controller.resumePendingPoll();
+      await Future<void>.delayed(_tick * 3);
+
+      expect(link.requests, 1);
+    });
+
+    test('switching off forgets the skipped poll', () async {
+      var isVisible = false;
+      controller = build(
+        isVisible: () => isVisible,
+        pollInterval: longInterval,
+      );
+      await controller.initialize();
+      await controller.setEnabled(false);
+
+      isVisible = true;
+      controller.resumePendingPoll();
+      await Future<void>.delayed(_tick * 3);
+
+      expect(link.requests, 0);
     });
   });
 

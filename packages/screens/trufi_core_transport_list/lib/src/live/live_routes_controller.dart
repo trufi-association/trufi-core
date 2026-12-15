@@ -13,7 +13,9 @@ import 'package:trufi_core_utils/trufi_core_utils.dart';
 /// to the home screen and stopping it would cut the buses of a trip.
 ///
 /// [isVisible] tells whether the list is the page the user is looking at;
-/// while it returns false no request is made.
+/// while it returns false no request is made. A poll skipped that way runs
+/// when [resumePendingPoll] is called, which the owner does when the list is
+/// visible again. Turning the switch on fetches at once, visible or not.
 class LiveRoutesController {
   LiveRoutesController({
     required OtpVehiclePositionsProvider provider,
@@ -45,6 +47,7 @@ class LiveRoutesController {
 
   Timer? _timer;
   bool _isRequestInFlight = false;
+  bool _isPollPending = false;
   bool _isDisposed = false;
 
   /// Bumped on every stop, so a request answered after it is ignored.
@@ -78,12 +81,18 @@ class LiveRoutesController {
   Future<void> setEnabled(bool value) async {
     if (_isDisposed) return;
     _enabled.value = value;
-    _syncPolling();
+    _syncPolling(pollEvenIfHidden: value);
     try {
       await _storage.writeBool(storageKey, value);
     } catch (e) {
       debugPrint('[LiveRoutes] could not store the switch: $e');
     }
+  }
+
+  /// Runs the poll that was skipped while the list was hidden, if any.
+  void resumePendingPoll() {
+    if (_isDisposed || !_isPollPending) return;
+    unawaited(_poll());
   }
 
   void dispose() {
@@ -93,17 +102,17 @@ class LiveRoutesController {
     _liveRouteIds.dispose();
   }
 
-  void _syncPolling() {
+  void _syncPolling({bool pollEvenIfHidden = false}) {
     if (_enabled.value) {
-      _startPolling();
+      _startPolling(pollEvenIfHidden: pollEvenIfHidden);
     } else {
       _stopPolling();
     }
   }
 
-  void _startPolling() {
+  void _startPolling({required bool pollEvenIfHidden}) {
     if (_timer != null) return;
-    unawaited(_poll());
+    unawaited(_poll(ignoreVisibility: pollEvenIfHidden));
     _timer = Timer.periodic(
       _pollInterval ?? _provider.pollInterval,
       (_) => _poll(),
@@ -112,13 +121,19 @@ class LiveRoutesController {
 
   void _stopPolling() {
     _pollingRun++;
+    _isPollPending = false;
     _timer?.cancel();
     _timer = null;
     if (_liveRouteIds.value.isNotEmpty) _liveRouteIds.value = const {};
   }
 
-  Future<void> _poll() async {
-    if (_isRequestInFlight || !_isVisible()) return;
+  Future<void> _poll({bool ignoreVisibility = false}) async {
+    if (_isRequestInFlight) return;
+    if (!ignoreVisibility && !_isVisible()) {
+      _isPollPending = true;
+      return;
+    }
+    _isPollPending = false;
     _isRequestInFlight = true;
     final run = _pollingRun;
     Set<String> liveIds;

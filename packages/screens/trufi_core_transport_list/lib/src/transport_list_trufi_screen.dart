@@ -181,7 +181,12 @@ class _TransportListScreenWidgetState
   TransportListDataProvider? _dataProvider;
   TransportListCache? _cache;
   LiveRoutesController? _liveRoutes;
+  AppLifecycleListener? _lifecycleListener;
   bool _initialized = false;
+
+  /// False while another page covers the list (a refresh menu does not).
+  bool _isListOnstage = true;
+  bool _isAppResumed = true;
 
   /// Last `operator` query parameter applied from the URL. Tracked so the
   /// URL only drives the filter when it actually changes — a user clearing
@@ -191,6 +196,8 @@ class _TransportListScreenWidgetState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _isListOnstage = TickerMode.valuesOf(context).enabled;
+    _liveRoutes?.resumePendingPoll();
 
     // Initialize data provider with routing engine from context
     if (!_initialized) {
@@ -278,13 +285,20 @@ class _TransportListScreenWidgetState
     _liveRoutes = LiveRoutesController(
       provider: provider,
       initiallyEnabled: widget.liveBusesInitiallyEnabled,
-      isVisible: () => mounted && (ModalRoute.of(context)?.isCurrent ?? true),
+      isVisible: () => mounted && _isListOnstage && _isAppResumed,
+    );
+    _lifecycleListener = AppLifecycleListener(
+      onStateChange: (state) {
+        _isAppResumed = state == AppLifecycleState.resumed;
+        if (_isAppResumed) _liveRoutes?.resumePendingPoll();
+      },
     );
     unawaited(_liveRoutes!.initialize());
   }
 
   @override
   void dispose() {
+    _lifecycleListener?.dispose();
     _liveRoutes?.dispose();
     _dataProvider?.dispose();
     _cache?.dispose();

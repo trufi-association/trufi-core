@@ -18,6 +18,9 @@ export 'src/transport_list_content.dart';
 export 'src/transport_detail_screen.dart';
 export 'src/transport_list_trufi_screen.dart';
 
+// Live buses of the routes list
+export 'src/live/live_routes_controller.dart';
+
 // Widgets
 export 'src/widgets/transport_tile.dart';
 export 'src/widgets/transport_detail_sheet.dart';

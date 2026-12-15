@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trufi_core_routing/trufi_core_routing.dart';
-import 'package:trufi_core_transport_list/src/live/live_routes_controller.dart';
 import 'package:trufi_core_transport_list/trufi_core_transport_list.dart';
 
 const _tick = Duration(milliseconds: 20);
