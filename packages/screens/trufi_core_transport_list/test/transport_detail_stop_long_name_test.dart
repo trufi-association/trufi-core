@@ -65,6 +65,19 @@ class _FakeRoutingEngine extends IRoutingProvider {
   Future<TransitRoute?> fetchTransitRouteById(String id) async => route;
 }
 
+RoutingEngineManager _routingManager(List<Stop> stops) => RoutingEngineManager(
+  engines: [
+    _FakeRoutingEngine(
+      TransitRoute(
+        id: 'r1',
+        name: 'Ruta',
+        code: 'atu:ATU-R-1344:1:01',
+        stops: stops,
+      ),
+    ),
+  ],
+);
+
 const _first = TransportStop(
   id: 'LAM_OMI',
   name: 'LAM_OMI',
@@ -123,6 +136,7 @@ Future<void> _pumpDetail(
             TransportListLocalizations.localizationsDelegates,
         supportedLocales: TransportListLocalizations.supportedLocales,
         home: TransportDetailScreen(
+          key: UniqueKey(),
           routeCode: '1132',
           getRouteDetails: (_) async => _details(stops),
         ),
@@ -137,6 +151,13 @@ List<String> _allTexts(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(find.byType(Text)))
     text.data ?? text.textSpan?.toPlainText() ?? '',
 ];
+
+/// Height of the tappable row that holds the stop [name].
+double _rowHeight(WidgetTester tester, String name) => tester
+    .getSize(
+      find.ancestor(of: find.text(name), matching: find.byType(InkWell)).first,
+    )
+    .height;
 
 /// Asserts that the stop row for [name] shows [longName] right under it: the
 /// name sits above the long name at the same left edge. The name also appears
@@ -203,9 +224,8 @@ void main() {
     expectTerminalsOnly(tester);
   });
 
-  testWidgets('stops without a long name render the same texts as before', (
-    tester,
-  ) async {
+  testWidgets('a long name on an intermediate stop changes neither the texts '
+      'nor the row heights', (tester) async {
     const bare = [
       TransportStop(
         id: 'a',
@@ -226,40 +246,31 @@ void main() {
         longitude: -77,
       ),
     ];
-    await _pumpDetail(tester, bare, size: const Size(400, 800));
-    final today = _allTexts(tester);
+    const names = ['Parada A', 'Parada B', 'Parada C'];
+    await _pumpDetail(tester, bare);
+    final textsToday = _allTexts(tester);
+    final heightsToday = [for (final n in names) _rowHeight(tester, n)];
 
-    // The same route built through the new field with an explicit null.
     await _pumpDetail(tester, [
-      for (final stop in bare)
-        TransportStop(
-          id: stop.id,
-          name: stop.name,
-          latitude: stop.latitude,
-          longitude: stop.longitude,
-          longName: null,
-        ),
-    ], size: const Size(400, 800));
+      bare[0],
+      const TransportStop(
+        id: 'b',
+        name: 'Parada B',
+        latitude: -12.06,
+        longitude: -77,
+        longName: 'DESCRIPCION DE LA PARADA B',
+      ),
+      bare[2],
+    ]);
 
-    expect(_allTexts(tester), today);
-    expect(find.text('Parada A'), findsWidgets);
+    expect(_allTexts(tester), textsToday);
+    expect([for (final n in names) _rowHeight(tester, n)], heightsToday);
   });
 
   group('routing Stop to TransportStop through OtpTransportDataProvider', () {
     Future<List<TransportStop>> load(List<Stop> stops) async {
       final provider = OtpTransportDataProvider(
-        manager: RoutingEngineManager(
-          engines: [
-            _FakeRoutingEngine(
-              TransitRoute(
-                id: 'r1',
-                name: 'Ruta',
-                code: 'atu:ATU-R-1344:1:01',
-                stops: stops,
-              ),
-            ),
-          ],
-        ),
+        manager: _routingManager(stops),
       );
       final details = await provider.getRouteDetails('atu:ATU-R-1344:1:01');
       return details!.stops!;
@@ -336,46 +347,90 @@ void main() {
     );
   });
 
-  testWidgets('desc equal to the name: no second line on the terminal rows', (
-    tester,
-  ) async {
-    final stops = [
-      for (final stop in const [
-        Stop(
-          name: 'LAM_OMI',
-          lat: -12.05,
-          lon: -77.04,
-          code: '1.LAM_OMI',
-          desc: 'LAM_OMI',
-        ),
-        Stop(
-          name: 'MID',
-          lat: -12.06,
-          lon: -77.05,
-          code: '1.MID',
-          desc: 'ALGO',
-        ),
-        Stop(
-          name: 'PHU_BAU',
-          lat: -12.07,
-          lon: -77.06,
-          code: '1.PHU_BAU',
-          desc: '  ',
-        ),
-      ])
-        TransportStop(
-          id: stop.name,
-          name: stop.name,
-          latitude: stop.lat,
-          longitude: stop.lon,
-          longName: stop.longName,
-        ),
+  testWidgets('desc equal to the name or blank: the terminal rows show the '
+      'same texts as stops without desc', (tester) async {
+    TransportStop toTransportStop(Stop stop) => TransportStop(
+      id: stop.name,
+      name: stop.name,
+      latitude: stop.lat,
+      longitude: stop.lon,
+      longName: stop.longName,
+    );
+    const noDesc = [
+      Stop(name: 'LAM_OMI', lat: -12.05, lon: -77.04, code: '1.LAM_OMI'),
+      Stop(name: 'MID', lat: -12.06, lon: -77.05, code: '1.MID'),
+      Stop(name: 'PHU_BAU', lat: -12.07, lon: -77.06, code: '1.PHU_BAU'),
     ];
-    await _pumpDetail(tester, stops, size: const Size(400, 800));
+    const sameOrBlankDesc = [
+      Stop(
+        name: 'LAM_OMI',
+        lat: -12.05,
+        lon: -77.04,
+        code: '1.LAM_OMI',
+        desc: 'LAM_OMI',
+      ),
+      Stop(name: 'MID', lat: -12.06, lon: -77.05, code: '1.MID'),
+      Stop(
+        name: 'PHU_BAU',
+        lat: -12.07,
+        lon: -77.06,
+        code: '1.PHU_BAU',
+        desc: '  ',
+      ),
+    ];
+    await _pumpDetail(tester, noDesc.map(toTransportStop).toList());
+    final textsWithoutDesc = _allTexts(tester);
+    final nameCount = find.text('LAM_OMI').evaluate().length;
 
-    expect(find.text('ALGO'), findsNothing);
-    expect(find.text('LAM_OMI'), findsWidgets);
-    expect(find.text('  '), findsNothing);
+    await _pumpDetail(tester, sameOrBlankDesc.map(toTransportStop).toList());
+
+    expect(_allTexts(tester), textsWithoutDesc);
+    expect(find.text('LAM_OMI'), findsNWidgets(nameCount));
+    // A one-line terminal row is as tall as the one-line intermediate row:
+    // nothing was added under the name (the texts above come from the same
+    // code, so only this check catches a rule that repeats the name).
+    final oneLine = _rowHeight(tester, 'MID');
+    expect(_rowHeight(tester, 'LAM_OMI'), oneLine);
+    expect(_rowHeight(tester, 'PHU_BAU'), oneLine);
+  });
+
+  testWidgets('createGetRouteDetails (the Lima conversion) carries the long '
+      'name of AEMUS stops and none for ATU stops', (tester) async {
+    late Future<TransportRouteDetails?> Function(String) getRouteDetails;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RoutingEngineManager>.value(
+        value: _routingManager(const [
+          Stop(
+            name: 'LAM_OMI',
+            lat: -12.05,
+            lon: -77.04,
+            code: '1.LAM_OMI',
+            desc: 'CALLE LAMBDA - CALLE OMICRON',
+          ),
+          Stop(
+            name: 'AV. VÍCTOR MALASQUEZ / CA. LAS TORRES',
+            lat: -12.14,
+            lon: -76.87,
+            desc: 'PACHACÁMAC',
+          ),
+        ]),
+        child: Builder(
+          builder: (context) {
+            getRouteDetails = TransportDetailScreen.createGetRouteDetails(
+              context,
+            );
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    final details = await getRouteDetails('atu:ATU-R-1344:1:01');
+
+    expect(details!.stops!.map((s) => s.longName), [
+      'CALLE LAMBDA - CALLE OMICRON',
+      null,
+    ]);
   });
 
   group('CachedStop', () {

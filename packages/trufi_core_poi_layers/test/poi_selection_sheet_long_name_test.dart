@@ -130,8 +130,9 @@ void main() {
     await tester.pumpWidget(scaled('SHORT NAME'));
     tester.takeException();
     final oneLine = tester.getSize(find.text('SHORT NAME')).height;
-    // The sheet's own header already overflows at this scale and width
-    // (also without a long name); the long name must not add to it.
+    // Only with the test font (every glyph a full square) the sheet's own
+    // header overflows at 1.3x on 360 dp, also without a long name; it is not
+    // shown on a device. The long name must not add to it.
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(

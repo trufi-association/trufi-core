@@ -204,8 +204,8 @@ class TransportStop {
   final double latitude;
   final double longitude;
 
-  /// Second line shown under the first and last stop (e.g. the AEMUS stop
-  /// description); null when the feed has none.
+  /// Descriptive stop name from the feed (see stopLongName); null when the
+  /// stop has none.
   final String? longName;
 
   const TransportStop({
