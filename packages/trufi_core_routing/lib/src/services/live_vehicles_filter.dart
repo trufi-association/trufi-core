@@ -49,14 +49,7 @@ List<VehiclePosition> _vehiclesOfTripRoutes(
   Itinerary? itinerary,
   bool Function(VehiclePosition vehicle, Leg leg) keep,
 ) {
-  final legsByRoute = <String, List<Leg>>{};
-  for (final leg in itinerary?.legs ?? const <Leg>[]) {
-    if (!leg.transitLeg) continue;
-    final id = leg.route?.gtfsId;
-    if (id != null && id.isNotEmpty) {
-      legsByRoute.putIfAbsent(stripGtfsFeedPrefix(id), () => []).add(leg);
-    }
-  }
+  final legsByRoute = _legsByRoute(itinerary);
   if (legsByRoute.isEmpty) return vehicles;
 
   // Feed-agnostic matching: itinerary legs may come from a bundled-GTFS
@@ -69,6 +62,18 @@ List<VehiclePosition> _vehiclesOfTripRoutes(
         return legs != null && legs.any((leg) => keep(v, leg));
       })
       .toList(growable: false);
+}
+
+Map<String, List<Leg>> _legsByRoute(Itinerary? itinerary) {
+  final legsByRoute = <String, List<Leg>>{};
+  for (final leg in itinerary?.legs ?? const <Leg>[]) {
+    if (!leg.transitLeg) continue;
+    final id = leg.route?.gtfsId;
+    if (id != null && id.isNotEmpty) {
+      legsByRoute.putIfAbsent(stripGtfsFeedPrefix(id), () => []).add(leg);
+    }
+  }
+  return legsByRoute;
 }
 
 bool _sameDirection(VehiclePosition vehicle, Leg leg) {
