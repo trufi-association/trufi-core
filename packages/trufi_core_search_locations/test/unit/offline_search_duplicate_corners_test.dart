@@ -1,16 +1,16 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:trufi_core_search_locations/trufi_core_search_locations.dart';
 
 /// rootBundle caches a string per key, so each index gets its own key.
 var _assetCount = 0;
 
-/// Metres per degree of latitude on the sphere latlong2 measures with
-/// (about); the tests that depend on it leave a margin of a metre.
-const _metersPerDegree = 111195.0;
-
-double _northOf(double lat, double meters) => lat + meters / _metersPerDegree;
+/// The latitude [meters] north of [lat], measured as the service measures.
+double _northOf(double lat, double meters) => const Distance(
+  roundResult: false,
+).offset(LatLng(lat, -77.0361), meters, 0).latitude;
 
 /// A `search.json` in the exporter's json-compact shape. A street is
 /// `[name, alternativeNames, [lon, lat], region]`, a junction
@@ -208,12 +208,13 @@ void main() {
 
     test('answers a query over thousands of corner rows', () async {
       const streetCount = 3000;
+      const distinctNames = 5;
       final rows = await _search(
         _index(
           streets: {
             'a': _street('Avenida Uno', 'Lima'),
             for (var i = 0; i < streetCount; i++)
-              's$i': _street('Jirón Dos $i', 'Lima'),
+              's$i': _street('Jirón Dos ${i % distinctNames}', 'Lima'),
           },
           junctions: {
             'a': [
@@ -450,6 +451,72 @@ void main() {
       );
 
       expect(rows, hasLength(2));
+    });
+
+    test('does not chain corners through later members', () async {
+      const lat = -12.0577;
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's1': _street('Avenida Uno', 'Lima'),
+            's2': _street('Jirón Dos', 'Lima'),
+            's3': _street('Jirón Dos', 'Lima'),
+            's4': _street('Jirón Dos', 'Lima'),
+          },
+          junctions: {
+            's1': [
+              _corner('s2', -77.0361, lat),
+              _corner('s3', -77.0361, _northOf(lat, 40)),
+              _corner('s4', -77.0361, _northOf(lat, 80)),
+            ],
+          },
+        ),
+        's1',
+      );
+
+      expect(rows.map((r) => r.id), ['junction:s1:s2', 'junction:s1:s4']);
+    });
+
+    test('takes the subtitle from the one region a merged corner has', () async {
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's1': _street('Avenida Uno', null),
+            's2': _street('Jirón Dos', null),
+            's3': _street('Jirón Dos', 'Lima'),
+          },
+          junctions: {
+            's1': [
+              _corner('s2', -77.0361, -12.0577),
+              _corner('s3', -77.0361, -12.0577),
+            ],
+          },
+        ),
+        's1',
+      );
+
+      expect(rows.map((r) => r.address), ['Lima']);
+    });
+
+    test('has no subtitle when a merged corner has no region', () async {
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's1': _street('Avenida Uno', null),
+            's2': _street('Jirón Dos', null),
+            's3': _street('Jirón Dos', null),
+          },
+          junctions: {
+            's1': [
+              _corner('s2', -77.0361, -12.0577),
+              _corner('s3', -77.0361, -12.0577),
+            ],
+          },
+        ),
+        's1',
+      );
+
+      expect(rows.map((r) => (r.id, r.address)), [('junction:s1:s2', null)]);
     });
 
     test('keeps order and every row on an index without regions', () async {

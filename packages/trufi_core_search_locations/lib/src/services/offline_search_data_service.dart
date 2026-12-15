@@ -29,9 +29,10 @@ import 'search_location_service.dart';
 /// `region` is the municipality the street centre falls in (the OSM
 /// `admin_level=8` boundary). It becomes the row's subtitle, so the
 /// "Calle Sucre" of Cochabamba and the one of Sacaba can be told apart
-/// (#972); an index that lacks it only loses the subtitle. This assumes
-/// one street entry per (name, municipality), which the exporter emits
-/// from 1.2.0 on: an older index merges every same-named way of the
+/// (#972); for a merged corner the subtitle is the union of the
+/// municipalities involved. An index that lacks it only loses the subtitle.
+/// This assumes one street entry per (name, municipality), which the exporter
+/// emits from 1.2.0 on: an older index merges every same-named way of the
 /// extract into one entry with one centre, and its `region` (when present)
 /// can name a homonym 40 km away — regenerate the index rather than trust
 /// such a subtitle.
@@ -83,11 +84,12 @@ class OfflineSearchDataService
   /// Defaults to Spanish; another language simply never matches a type.
   final List<List<String>> streetTypeRanks;
 
-  /// Corners of one street that share both street names (main name, not
-  /// the municipality) and lie within this many metres of the first of them
-  /// are listed once by [junctionsOf]: a crossing street split by a
-  /// municipality boundary has one index entry per side, so the same
-  /// physical corner comes once per entry. The row keeps the first corner's
+  /// Corners that share both street names (main name, not the municipality)
+  /// and lie within this many metres of the first of them are listed once,
+  /// by [junctionsOf] and by an "a y b" search ([search]), also across
+  /// same-named entries of either street: a street split by a municipality
+  /// boundary has one index entry per side, so the same physical corner
+  /// comes once per entry. The row keeps the first corner's
   /// point and its subtitle names every municipality involved. Same-named
   /// corners further apart are different corners and stay.
   final double junctionMergeRadiusMeters;
@@ -719,7 +721,7 @@ class _SearchData {
         candidates.add((street, other, junction.$2, junction.$3));
       }
     }
-    return _mergeCorners(candidates).take(limit).toList();
+    return _mergeCorners(candidates, limit: limit).take(limit).toList();
   }
 
   /// Whether [streetRef] has at least one well-formed junction.
@@ -742,15 +744,25 @@ class _SearchData {
   /// within [junctionMergeRadiusMeters] (never chained through later
   /// members), else starts a group. The row is the group's first corner, its
   /// subtitle the municipalities of all its members.
+  ///
+  /// With a [limit], once that many groups exist a candidate of street names
+  /// with no group yet is skipped: it would only start a group beyond the
+  /// first [limit] rows.
   List<SearchLocation> _mergeCorners(
-    List<(_Street street, _Street other, double lat, double lon)> candidates,
-  ) {
-    const distance = Distance();
+    List<(_Street street, _Street other, double lat, double lon)> candidates, {
+    int? limit,
+  }) {
+    const distance = Distance(roundResult: false);
     final groups = <_CornerGroup>[];
-    final groupsByNames = <String, List<_CornerGroup>>{};
+    final groupsByNames = <(String, String), List<_CornerGroup>>{};
     for (final candidate in candidates) {
       final (street, other, lat, lon) = candidate;
-      final names = '${street.normalizedName}|${other.normalizedName}';
+      final names = (street.normalizedName, other.normalizedName);
+      if (limit != null &&
+          groups.length >= limit &&
+          !groupsByNames.containsKey(names)) {
+        continue;
+      }
       final sameNames = groupsByNames.putIfAbsent(names, () => []);
       final point = LatLng(lat, lon);
       var group = sameNames
@@ -790,8 +802,8 @@ class _CornerGroup {
 
   _CornerGroup(this.street, this.other, this.point);
 
-  void addRegions(_Street street, _Street other) {
-    for (final region in [street.region, other.region]) {
+  void addRegions(_Street memberStreet, _Street memberOther) {
+    for (final region in [memberStreet.region, memberOther.region]) {
       if (region != null && !regions.contains(region)) regions.add(region);
     }
   }
