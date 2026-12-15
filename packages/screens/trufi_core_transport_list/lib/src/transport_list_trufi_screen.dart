@@ -126,6 +126,7 @@ class TransportListTrufiScreen extends TrufiScreen {
           routeCode: routeId,
           getRouteDetails: getDetails,
           showStops: showStops,
+          liveBuses: liveBuses,
         );
       },
     ),

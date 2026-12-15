@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trufi_core_base_widgets/trufi_core_base_widgets.dart';
+import 'package:trufi_core_interfaces/trufi_core_interfaces.dart'
+    show VehiclePosition, realtimeMaxVehicleAge, stripGtfsFeedPrefix;
 import 'package:trufi_core_maps/trufi_core_maps.dart';
 import 'package:trufi_core_routing/trufi_core_routing.dart';
 import 'package:trufi_core_routing_ui/trufi_core_routing_ui.dart'
@@ -56,6 +59,12 @@ class TransportDetailScreen extends StatefulWidget {
   /// draggable sheet, so the map keeps the whole screen.
   final bool showStops;
 
+  /// Whether the map draws the live buses of this route (both directions)
+  /// over its shape, polled every `pollInterval` of the OTP vehicle
+  /// provider of the current routing engine. Needs a [RoutingEngineManager]
+  /// in the context; with `false` nothing is requested.
+  final bool liveBuses;
+
   const TransportDetailScreen({
     super.key,
     required this.routeCode,
@@ -63,6 +72,7 @@ class TransportDetailScreen extends StatefulWidget {
     this.shareBaseUri,
     this.onClose,
     this.showStops = true,
+    this.liveBuses = false,
   });
 
   /// Creates a getRouteDetails function using RoutingEngineManager from context.
@@ -181,11 +191,25 @@ class _TransportDetailScreenState extends State<TransportDetailScreen>
     return _RouteMapView(
       route: _route,
       showStops: widget.showStops,
+      liveProvider: _liveVehiclesProvider(context),
+      routeGtfsId: _route == null
+          ? null
+          : routeGtfsIdFromPatternCode(_route!.code),
       bottomInset: bottomInset,
       registerMapMoveCallback: (callback) => _mapMoveCallback = callback,
       registerStopSelectionCallback: (callback) =>
           _stopSelectionCallback = callback,
     );
+  }
+
+  /// The OTP vehicle provider of the current routing engine, only resolved
+  /// (so a [RoutingEngineManager] is only required) when [liveBuses] is on.
+  OtpVehiclePositionsProvider? _liveVehiclesProvider(BuildContext context) {
+    if (!widget.liveBuses) return null;
+    final provider = RoutingEngineManager.read(
+      context,
+    ).currentEngine.realtimeVehiclesProvider;
+    return provider is OtpVehiclePositionsProvider ? provider : null;
   }
 
   Future<void> _loadRoute() async {
@@ -1810,6 +1834,11 @@ class _RouteMapView extends StatefulWidget {
   /// end pins and no stop dots.
   final bool showStops;
 
+  /// Where the live buses of [routeGtfsId] come from; both must be non-null
+  /// for the map to poll and draw them.
+  final OtpVehiclePositionsProvider? liveProvider;
+  final String? routeGtfsId;
+
   /// How much of the map, from its bottom edge, an overlay covers: the
   /// camera fit and the out-of-focus check leave that strip free. Null
   /// stands for the stops sheet, which takes 30 % of the map's height (it
@@ -1821,6 +1850,8 @@ class _RouteMapView extends StatefulWidget {
   const _RouteMapView({
     required this.route,
     required this.showStops,
+    this.liveProvider,
+    this.routeGtfsId,
     this.bottomInset,
     required this.registerMapMoveCallback,
     required this.registerStopSelectionCallback,
@@ -1844,11 +1875,87 @@ class _RouteMapViewState extends State<_RouteMapView> {
   int? _selectedStopIndex;
   bool _outOfFocus = false;
 
+  List<VehiclePosition> _liveVehicles = const [];
+  Timer? _liveTimer;
+  bool _isLiveRequestInFlight = false;
+
+  /// Bumped whenever polling stops or restarts, so an answer that arrives
+  /// afterwards (or after dispose) is ignored.
+  int _liveRun = 0;
+
   @override
   void initState() {
     super.initState();
     widget.registerMapMoveCallback(_moveToLocation);
     widget.registerStopSelectionCallback(_onStopSelected);
+    _startLivePolling();
+  }
+
+  @override
+  void dispose() {
+    _stopLivePolling();
+    super.dispose();
+  }
+
+  /// One request now and then one per poll interval. Only [fetchOnce] is
+  /// used, never `start()`/`stop()`: that polling belongs to the home
+  /// screen's trip.
+  void _startLivePolling() {
+    final provider = widget.liveProvider;
+    final routeId = widget.routeGtfsId;
+    if (provider == null || routeId == null) return;
+    unawaited(_pollLiveBuses(provider, routeId));
+    _liveTimer = Timer.periodic(
+      provider.pollInterval,
+      (_) => _pollLiveBuses(provider, routeId),
+    );
+  }
+
+  void _stopLivePolling() {
+    _liveRun++;
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    _isLiveRequestInFlight = false;
+    _liveVehicles = const [];
+  }
+
+  Future<void> _pollLiveBuses(
+    OtpVehiclePositionsProvider provider,
+    String routeId,
+  ) async {
+    if (_isLiveRequestInFlight) return;
+    _isLiveRequestInFlight = true;
+    final run = _liveRun;
+    List<VehiclePosition> vehicles;
+    try {
+      final fleet = await provider.fetchOnce(routeIds: {routeId});
+      vehicles = _freshVehiclesOfRoute(fleet, routeId);
+    } catch (e) {
+      // Stale buses would mislead: draw none until the network is back.
+      debugPrint('[RouteLiveBuses] request failed: $e');
+      vehicles = const [];
+    }
+    if (run != _liveRun) return;
+    _isLiveRequestInFlight = false;
+    setState(() => _liveVehicles = vehicles);
+  }
+
+  /// The fetch may answer the whole fleet (a server that rejects
+  /// `routes(ids:)`), so the route and the freshness are checked here too.
+  List<VehiclePosition> _freshVehiclesOfRoute(
+    List<VehiclePosition> fleet,
+    String routeId,
+  ) {
+    final wanted = stripGtfsFeedPrefix(routeId);
+    final now = DateTime.now();
+    return [
+      for (final vehicle in fleet)
+        if (vehicle.routeId != null &&
+            stripGtfsFeedPrefix(vehicle.routeId!) == wanted &&
+            (vehicle.timestamp == null ||
+                now.difference(vehicle.timestamp!) <= realtimeMaxVehicleAge))
+          vehicle,
+    ];
   }
 
   void _onStopSelected(int? stopIndex) {
@@ -1889,6 +1996,11 @@ class _RouteMapViewState extends State<_RouteMapView> {
     super.didUpdateWidget(oldWidget);
     if (widget.route != oldWidget.route) {
       _updateRoute();
+    }
+    if (widget.liveProvider != oldWidget.liveProvider ||
+        widget.routeGtfsId != oldWidget.routeGtfsId) {
+      _stopLivePolling();
+      _startLivePolling();
     }
     if (widget.bottomInset != oldWidget.bottomInset) {
       // The overlay changed size (the summary card was just measured, or
@@ -2077,6 +2189,11 @@ class _RouteMapViewState extends State<_RouteMapView> {
           lines: _routeLines,
           layerLevel: 1,
         ),
+        if (_liveVehicles.isNotEmpty)
+          buildVehiclePositionsLayer(
+            vehicles: _liveVehicles,
+            layerId: 'route-live-buses',
+          ),
       ],
     );
   }
