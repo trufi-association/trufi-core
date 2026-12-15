@@ -59,6 +59,14 @@ class HomeScreenConfig {
   /// their choice is persisted and this value no longer applies.
   final bool liveVehiclesInitiallyEnabled;
 
+  /// Whether the home map draws and polls live vehicles only while a trip is
+  /// selected, and then only the buses that can board it (trufi-lima#29).
+  ///
+  /// The map settings switch still gates everything. Defaults to `false`:
+  /// with the switch on, the whole fleet is drawn and polled when no trip is
+  /// selected.
+  final bool liveVehiclesOnlyForTrip;
+
   /// Optional telemetry source for the "next vehicle" badges on itinerary
   /// cards (#1004): `RealtimeVehiclesEtaProvider` over a GTFS-RT feed, or
   /// any other `VehicleEtaProvider`.
@@ -106,6 +114,7 @@ class HomeScreenConfig {
     this.poiLayersManager,
     this.extraMapLayerSettings,
     this.liveVehiclesInitiallyEnabled = false,
+    this.liveVehiclesOnlyForTrip = false,
     this.vehicleEtaProvider,
     this.etaRefreshCooldown = defaultEtaRefreshCooldown,
     this.showStops = true,

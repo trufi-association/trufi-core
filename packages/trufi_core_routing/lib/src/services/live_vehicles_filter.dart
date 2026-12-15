@@ -31,6 +31,17 @@ List<VehiclePosition> liveVehiclesForTrip(
   Itinerary? itinerary,
 ) => _vehiclesOfTripRoutes(vehicles, itinerary, _canBoard);
 
+/// Like [liveVehiclesForTrip], but returns no vehicle when there is no
+/// [itinerary] or it has no transit leg with a route id: a walk-only trip
+/// shows no bus instead of the whole fleet (trufi-lima#29).
+List<VehiclePosition> liveVehiclesForTripOnly(
+  List<VehiclePosition> vehicles,
+  Itinerary? itinerary,
+) {
+  if (_legsByRoute(itinerary).isEmpty) return const [];
+  return liveVehiclesForTrip(vehicles, itinerary);
+}
+
 /// Vehicles to draw while the rider rides [itinerary] (navigation): those on
 /// a route the trip uses, wherever they are.
 ///

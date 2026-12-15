@@ -129,6 +129,7 @@ class _HomeScreenState extends State<HomeScreen>
   List<VehiclePosition> _liveVehicles = const [];
   routing.Itinerary? _liveFilterItinerary;
   StreamSubscription<List<VehiclePosition>>? _liveVehiclesSub;
+  bool _livePollingActive = false;
 
   routing.RoutingEngineManager? _routingEngineManager;
   RealtimeVehiclesProvider? _realtimeVehiclesProvider;
@@ -209,6 +210,7 @@ class _HomeScreenState extends State<HomeScreen>
     _liveVehiclesSub?.cancel();
     _liveVehiclesSub = null;
     _realtimeVehiclesProvider?.stop();
+    _livePollingActive = false;
     _liveVehicles = const [];
 
     _realtimeVehiclesProvider = provider;
@@ -222,10 +224,28 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       setState(() => _liveVehicles = positions);
     });
-    if (_liveVehiclesEnabled.value) {
-      provider.start();
-    }
+    _syncLivePolling();
     if (mounted) setState(() {});
+  }
+
+  /// Polls the fleet while the layer switch is on and, with
+  /// [HomeScreenConfig.liveVehiclesOnlyForTrip], a trip is selected.
+  /// Idempotent: starts or stops the provider only when that rule flips.
+  void _syncLivePolling() {
+    final realtime = _realtimeVehiclesProvider;
+    if (realtime == null) return;
+    final shouldPoll =
+        _liveVehiclesEnabled.value &&
+        (!widget.config.liveVehiclesOnlyForTrip ||
+            _liveFilterItinerary != null);
+    if (shouldPoll == _livePollingActive) return;
+    _livePollingActive = shouldPoll;
+    if (shouldPoll) {
+      realtime.start();
+    } else {
+      realtime.stop();
+      _liveVehicles = const [];
+    }
   }
 
   void _onRoutingEngineChanged() {
@@ -260,14 +280,8 @@ class _HomeScreenState extends State<HomeScreen>
       _liveVehiclesStorageKey,
       _liveVehiclesEnabled.value,
     );
-    final realtime = _realtimeVehiclesProvider;
-    if (realtime == null) return;
-    if (_liveVehiclesEnabled.value) {
-      realtime.start();
-    } else {
-      realtime.stop();
-      _liveVehicles = const [];
-    }
+    if (_realtimeVehiclesProvider == null) return;
+    _syncLivePolling();
     if (mounted) setState(() {});
   }
 
@@ -908,6 +922,7 @@ class _HomeScreenState extends State<HomeScreen>
       _routeLines = const [];
       _liveFilterItinerary = null;
     });
+    _syncLivePolling();
   }
 
   void _updateLocationMarkers(RoutePlannerState state) {
@@ -1116,6 +1131,7 @@ class _HomeScreenState extends State<HomeScreen>
       _routeLines = lines;
       _liveFilterItinerary = itinerary;
     });
+    _syncLivePolling();
   }
 
   /// Updates the fit camera with route points.
@@ -1726,10 +1742,9 @@ class _HomeScreenState extends State<HomeScreen>
     if (_realtimeVehiclesProvider != null &&
         _liveVehiclesEnabled.value &&
         _liveVehicles.isNotEmpty) {
-      final toShow = routing.liveVehiclesForTrip(
-        _liveVehicles,
-        _liveFilterItinerary,
-      );
+      final toShow = widget.config.liveVehiclesOnlyForTrip
+          ? routing.liveVehiclesForTripOnly(_liveVehicles, _liveFilterItinerary)
+          : routing.liveVehiclesForTrip(_liveVehicles, _liveFilterItinerary);
       if (toShow.isNotEmpty) {
         layers.add(buildVehiclePositionsLayer(vehicles: toShow));
       }

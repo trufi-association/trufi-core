@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:trufi_core_interfaces/trufi_core_interfaces.dart';
 import 'package:trufi_core_routing/trufi_core_routing.dart' as routing;
 import 'package:trufi_core_routing/trufi_core_routing.dart'
-    show liveVehiclesForTrip;
+    show liveVehiclesForTrip, liveVehiclesForTripOnly;
 
 import 'support/vehicle_eta_fakes.dart';
 
@@ -152,5 +152,22 @@ void main() {
       ),
       ['VB'],
     );
+  });
+
+  group('liveVehiclesForTripOnly (trufi-lima#29)', () {
+    test('no itinerary: no vehicle', () {
+      expect(liveVehiclesForTripOnly(all, null), isEmpty);
+    });
+
+    test('an itinerary with only walk legs: no vehicle', () {
+      expect(liveVehiclesForTripOnly(all, itinerary([walkLeg()])), isEmpty);
+    });
+
+    test('a trip with bus legs: same vehicles as liveVehiclesForTrip', () {
+      final strict = liveVehiclesForTripOnly(all, itineraryTwoBuses);
+
+      expect(ids(strict), ids(liveVehiclesForTrip(all, itineraryTwoBuses)));
+      expect(ids(strict), ['V1', 'V4', 'V6']);
+    });
   });
 }
