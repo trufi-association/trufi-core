@@ -117,6 +117,7 @@ class TransportDetailScreen extends StatefulWidget {
                 name: s.name,
                 latitude: s.lat,
                 longitude: s.lon,
+                longName: s.longName,
               ),
             )
             .toList(),
@@ -1353,14 +1354,28 @@ class _StopTimelineItem extends StatelessWidget {
                 const SizedBox(width: 12),
                 // Stop name
                 Expanded(
-                  child: Text(
-                    stop.name,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: (isTerminal || isSelected)
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                      color: isSelected ? routeColor : null,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        stop.name,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: (isTerminal || isSelected)
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: isSelected ? routeColor : null,
+                        ),
+                      ),
+                      if (isTerminal && stop.longName != null)
+                        Text(
+                          stop.longName!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 // Selected indicator icon

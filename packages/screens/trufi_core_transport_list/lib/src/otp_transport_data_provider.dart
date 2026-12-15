@@ -269,6 +269,7 @@ class OtpTransportDataProvider extends TransportListDataProvider {
               name: stop.name,
               latitude: stop.lat,
               longitude: stop.lon,
+              longName: stop.longName,
             ),
           )
           .toList(),
@@ -321,6 +322,7 @@ class OtpTransportDataProvider extends TransportListDataProvider {
               name: stop.name,
               latitude: stop.lat,
               longitude: stop.lon,
+              longName: stop.longName,
             ),
           )
           .toList(),
@@ -374,6 +376,7 @@ class OtpTransportDataProvider extends TransportListDataProvider {
               name: stop.name,
               latitude: stop.latitude,
               longitude: stop.longitude,
+              longName: stop.longName,
             ),
           )
           .toList(),
