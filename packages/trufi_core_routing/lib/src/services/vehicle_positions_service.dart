@@ -113,6 +113,7 @@ class OtpVehiclePositionsProvider implements RealtimeVehiclesProvider {
 
   final _controller = StreamController<List<VehiclePosition>>.broadcast();
   Timer? _timer;
+  bool _isStarting = false;
   GraphQLClient? _client;
   List<VehiclePosition> _latest = const [];
 
@@ -131,19 +132,24 @@ class OtpVehiclePositionsProvider implements RealtimeVehiclesProvider {
 
   @override
   Future<void> start() async {
-    if (_timer != null) return;
+    if (_timer != null || _isStarting) return;
     debugPrint(
       '[RealtimeVehicles] polling $_graphqlEndpoint every $pollInterval',
     );
     // `??=`: a client created lazily by [fetchOnce] is reused, not orphaned
     // with its open HTTP connection pool.
     _client ??= _createClient();
+    _isStarting = true;
     await _tick();
+    // A stop() during the first fetch cleared the flag: no timer then.
+    if (!_isStarting) return;
+    _isStarting = false;
     _timer = Timer.periodic(pollInterval, (_) => _tick());
   }
 
   @override
   void stop() {
+    _isStarting = false;
     _timer?.cancel();
     _timer = null;
   }
