@@ -87,12 +87,15 @@ class POICompactCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        poi.subcategoryConfig?.displayName ??
+                        poi.longName ??
+                            poi.subcategoryConfig?.displayName ??
                             poi.subcategory ??
                             poi.category.displayName,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),

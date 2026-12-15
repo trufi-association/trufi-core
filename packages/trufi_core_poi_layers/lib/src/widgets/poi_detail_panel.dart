@@ -76,10 +76,12 @@ class POIDetailPanel extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      _getTypeDisplayName(context),
+                      poi.longName ?? _getTypeDisplayName(context),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),

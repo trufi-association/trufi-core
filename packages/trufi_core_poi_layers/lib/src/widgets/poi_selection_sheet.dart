@@ -149,12 +149,15 @@ class _POISelectionTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    poi.category.getLocalizedDisplayName(
-                      Localizations.localeOf(context).languageCode,
-                    ),
+                    poi.longName ??
+                        poi.category.getLocalizedDisplayName(
+                          Localizations.localeOf(context).languageCode,
+                        ),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
