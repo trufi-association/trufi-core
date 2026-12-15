@@ -39,6 +39,17 @@ String stripGtfsFeedPrefix(String gtfsId) {
 /// feed says it is.
 const Duration realtimeMaxVehicleAge = Duration(minutes: 5);
 
+/// Whether [vehicle] reported within [maxAge] of [now]. A vehicle with no
+/// timestamp counts as fresh.
+bool isFreshVehicle(
+  VehiclePosition vehicle,
+  DateTime now, {
+  Duration maxAge = realtimeMaxVehicleAge,
+}) {
+  final reportedAt = vehicle.timestamp;
+  return reportedAt == null || now.difference(reportedAt) <= maxAge;
+}
+
 /// Convenience queries computed on top of [RealtimeVehiclesProvider.latest].
 /// All route matching is feed-prefix agnostic — see [stripGtfsFeedPrefix].
 extension RealtimeVehiclesProviderQueries on RealtimeVehiclesProvider {
@@ -71,12 +82,11 @@ extension RealtimeVehiclesProviderQueries on RealtimeVehiclesProvider {
   }) {
     final want = stripGtfsFeedPrefix(routeGtfsId);
     final clock = now ?? DateTime.now();
-    return latest.any((v) {
-      if (v.routeId == null || stripGtfsFeedPrefix(v.routeId!) != want) {
-        return false;
-      }
-      final reportedAt = v.timestamp;
-      return reportedAt == null || clock.difference(reportedAt) <= maxAge;
-    });
+    return latest.any(
+      (v) =>
+          v.routeId != null &&
+          stripGtfsFeedPrefix(v.routeId!) == want &&
+          isFreshVehicle(v, clock, maxAge: maxAge),
+    );
   }
 }

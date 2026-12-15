@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trufi_core_base_widgets/trufi_core_base_widgets.dart';
 import 'package:trufi_core_interfaces/trufi_core_interfaces.dart'
-    show VehiclePosition, realtimeMaxVehicleAge, stripGtfsFeedPrefix;
+    show VehiclePosition, isFreshVehicle, stripGtfsFeedPrefix;
 import 'package:trufi_core_maps/trufi_core_maps.dart';
 import 'package:trufi_core_routing/trufi_core_routing.dart';
 import 'package:trufi_core_routing_ui/trufi_core_routing_ui.dart'
@@ -192,9 +192,7 @@ class _TransportDetailScreenState extends State<TransportDetailScreen>
       route: _route,
       showStops: widget.showStops,
       liveProvider: _liveVehiclesProvider(context),
-      routeGtfsId: _route == null
-          ? null
-          : routeGtfsIdFromPatternCode(_route!.code),
+      routeGtfsId: _route?.routeGtfsId,
       bottomInset: bottomInset,
       registerMapMoveCallback: (callback) => _mapMoveCallback = callback,
       registerStopSelectionCallback: (callback) =>
@@ -1915,7 +1913,6 @@ class _RouteMapViewState extends State<_RouteMapView> {
     _liveRun++;
     _liveTimer?.cancel();
     _liveTimer = null;
-    _isLiveRequestInFlight = false;
     _liveVehicles = const [];
   }
 
@@ -1934,10 +1931,16 @@ class _RouteMapViewState extends State<_RouteMapView> {
       // Stale buses would mislead: draw none until the network is back.
       debugPrint('[RouteLiveBuses] request failed: $e');
       vehicles = const [];
+    } finally {
+      _isLiveRequestInFlight = false;
     }
-    if (run != _liveRun) return;
-    _isLiveRequestInFlight = false;
-    setState(() => _liveVehicles = vehicles);
+    if (!mounted) return;
+    if (run == _liveRun) {
+      setState(() => _liveVehicles = vehicles);
+    } else if (_liveTimer != null) {
+      // Restarted during the request: do not wait a whole interval.
+      unawaited(_pollLiveBuses(widget.liveProvider!, widget.routeGtfsId!));
+    }
   }
 
   /// The fetch may answer the whole fleet (a server that rejects
@@ -1952,8 +1955,7 @@ class _RouteMapViewState extends State<_RouteMapView> {
       for (final vehicle in fleet)
         if (vehicle.routeId != null &&
             stripGtfsFeedPrefix(vehicle.routeId!) == wanted &&
-            (vehicle.timestamp == null ||
-                now.difference(vehicle.timestamp!) <= realtimeMaxVehicleAge))
+            isFreshVehicle(vehicle, now))
           vehicle,
     ];
   }

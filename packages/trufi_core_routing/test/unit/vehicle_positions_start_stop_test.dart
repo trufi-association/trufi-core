@@ -6,68 +6,73 @@ import 'package:trufi_core_routing/src/services/vehicle_positions_service.dart';
 
 /// trufi-lima#29: a stop() issued while the first fetch of start() is in
 /// flight must leave no poller behind, and a second start() must not add one.
+/// Runs under the test binding's fake clock: `pump` elapses the poll timers.
 void main() {
-  const pollInterval = Duration(milliseconds: 20);
-  const settle = Duration(milliseconds: 100);
+  const pollInterval = Duration(seconds: 10);
+  const ticks = 10;
 
   late _GatedLink link;
   late OtpVehiclePositionsProvider provider;
 
-  setUp(() {
+  // Built inside each test body, so its futures and timers live in the
+  // test's fake-time zone.
+  void arrange() {
     link = _GatedLink();
     provider = OtpVehiclePositionsProvider(
       endpoint: 'http://otp',
       pollInterval: pollInterval,
       link: link,
     );
-  });
+  }
 
-  tearDown(() async {
+  testWidgets('stop during the first fetch leaves no poller running', (
+    tester,
+  ) async {
+    arrange();
+    unawaited(provider.start());
+    await tester.pump(const Duration(seconds: 1));
+    expect(link.requestCount, 1);
+
     provider.stop();
     link.releaseFirst();
-  });
-
-  test('stop during the first fetch leaves no poller running', () async {
-    final started = provider.start();
-    await link.firstRequestArrived;
-
-    provider.stop();
-    link.releaseFirst();
-    await started;
-    final requestsAfterFirst = link.requestCount;
-    await Future<void>.delayed(settle);
+    await tester.pump(pollInterval * ticks);
 
     expect(provider.isRunning, isFalse);
-    expect(link.requestCount, requestsAfterFirst);
+    expect(link.requestCount, 1);
   });
 
-  test('a normal start then stop ends with no poller', () async {
+  testWidgets('a normal start then stop ends with no poller', (tester) async {
+    arrange();
     link.releaseFirst();
-    await provider.start();
+    unawaited(provider.start());
+    await tester.pump(const Duration(seconds: 1));
     expect(provider.isRunning, isTrue);
+    expect(link.requestCount, 1);
 
     provider.stop();
-    final requestsAtStop = link.requestCount;
-    await Future<void>.delayed(settle);
+    await tester.pump(pollInterval * ticks);
 
     expect(provider.isRunning, isFalse);
-    expect(link.requestCount, requestsAtStop);
+    expect(link.requestCount, 1);
   });
 
-  test('a second start during the first fetch adds no second poller', () async {
-    final first = provider.start();
-    await link.firstRequestArrived;
-    final second = provider.start();
+  testWidgets('a second start during the first fetch adds no second poller', (
+    tester,
+  ) async {
+    arrange();
+    unawaited(provider.start());
+    await tester.pump(const Duration(seconds: 1));
+    unawaited(provider.start());
 
     link.releaseFirst();
-    await Future.wait([first, second]);
-    final requestsAfterFirst = link.requestCount;
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    provider.stop();
-    final polled = link.requestCount - requestsAfterFirst;
+    await tester.pump(const Duration(seconds: 1));
+    expect(link.requestCount, 1);
 
-    // One poller over 200 ms at 20 ms: about 10 ticks; two would be about 20.
-    expect(polled, inInclusiveRange(1, 14));
+    await tester.pump(pollInterval * ticks);
+    provider.stop();
+
+    // One poller: exactly one request per elapsed interval; two would double.
+    expect(link.requestCount, 1 + ticks);
   });
 }
 
@@ -75,10 +80,7 @@ void main() {
 /// one at once.
 class _GatedLink extends Link {
   final _gate = Completer<void>();
-  final _arrived = Completer<void>();
   var requestCount = 0;
-
-  Future<void> get firstRequestArrived => _arrived.future;
 
   void releaseFirst() {
     if (!_gate.isCompleted) _gate.complete();
@@ -87,10 +89,7 @@ class _GatedLink extends Link {
   @override
   Stream<Response> request(Request request, [NextLink? forward]) async* {
     requestCount++;
-    if (!_arrived.isCompleted) {
-      _arrived.complete();
-      await _gate.future;
-    }
+    if (requestCount == 1) await _gate.future;
     yield Response(
       response: const <String, dynamic>{},
       data: const {'routes': <Object?>[]},

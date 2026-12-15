@@ -145,14 +145,8 @@ class LiveRoutesController {
     final now = _now();
     return {
       for (final vehicle in fleet)
-        if (vehicle.routeId != null && _isFresh(vehicle, now))
+        if (vehicle.routeId != null && isFreshVehicle(vehicle, now))
           stripGtfsFeedPrefix(vehicle.routeId!),
     };
-  }
-
-  bool _isFresh(VehiclePosition vehicle, DateTime now) {
-    final timestamp = vehicle.timestamp;
-    return timestamp == null ||
-        now.difference(timestamp) <= realtimeMaxVehicleAge;
   }
 }

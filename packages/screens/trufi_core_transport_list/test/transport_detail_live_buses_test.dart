@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
@@ -95,6 +97,22 @@ class _FakeLink extends Link {
   }
 }
 
+/// Holds every answer until [release] is called.
+class _GatedLink extends _FakeLink {
+  _GatedLink(super.answer);
+
+  final _gate = Completer<void>();
+
+  void release() => _gate.complete();
+
+  @override
+  Stream<Response> request(Request request, [NextLink? forward]) async* {
+    documents.add(printNode(request.operation.document));
+    await _gate.future;
+    yield Response(response: const <String, dynamic>{}, data: answer());
+  }
+}
+
 const _interval = Duration(seconds: 10);
 const _routeCode = '1:1180:0:01';
 
@@ -143,6 +161,53 @@ TransportRouteDetails _details() => const TransportRouteDetails(
   ],
 );
 
+MapEngineManager _mapManager(_FakeMapEngine engine) => MapEngineManager(
+  engines: [engine],
+  defaultCenter: const LatLng(-12.05, -77.04),
+);
+
+RoutingEngineManager _routingManager(Link link) => RoutingEngineManager(
+  engines: [
+    _FakeRoutingEngine(
+      OtpVehiclePositionsProvider(
+        endpoint: 'http://otp',
+        link: link,
+        pollInterval: _interval,
+      ),
+    ),
+  ],
+);
+
+/// The detail under the managers; [liveBuses] null leaves the constructor
+/// default.
+Widget _detailApp(
+  MapEngineManager mapManager,
+  RoutingEngineManager routingManager, {
+  bool? liveBuses,
+}) {
+  Future<TransportRouteDetails?> getRouteDetails(String _) async => _details();
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<MapEngineManager>.value(value: mapManager),
+      ChangeNotifierProvider<RoutingEngineManager>.value(value: routingManager),
+    ],
+    child: MaterialApp(
+      localizationsDelegates: TransportListLocalizations.localizationsDelegates,
+      supportedLocales: TransportListLocalizations.supportedLocales,
+      home: liveBuses == null
+          ? TransportDetailScreen(
+              routeCode: _routeCode,
+              getRouteDetails: getRouteDetails,
+            )
+          : TransportDetailScreen(
+              routeCode: _routeCode,
+              getRouteDetails: getRouteDetails,
+              liveBuses: liveBuses,
+            ),
+    ),
+  );
+}
+
 /// Pumps the detail; [liveBuses] null leaves the constructor default.
 Future<_FakeMapEngine> _pumpDetail(
   WidgetTester tester,
@@ -150,45 +215,11 @@ Future<_FakeMapEngine> _pumpDetail(
   bool? liveBuses,
 }) async {
   final engine = _FakeMapEngine();
-  final mapManager = MapEngineManager(
-    engines: [engine],
-    defaultCenter: const LatLng(-12.05, -77.04),
-  );
-  final routingManager = RoutingEngineManager(
-    engines: [
-      _FakeRoutingEngine(
-        OtpVehiclePositionsProvider(
-          endpoint: 'http://otp',
-          link: link,
-          pollInterval: _interval,
-        ),
-      ),
-    ],
-  );
-  getRouteDetails(String _) async => _details();
   await tester.pumpWidget(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider<MapEngineManager>.value(value: mapManager),
-        ChangeNotifierProvider<RoutingEngineManager>.value(
-          value: routingManager,
-        ),
-      ],
-      child: MaterialApp(
-        localizationsDelegates:
-            TransportListLocalizations.localizationsDelegates,
-        supportedLocales: TransportListLocalizations.supportedLocales,
-        home: liveBuses == null
-            ? TransportDetailScreen(
-                routeCode: _routeCode,
-                getRouteDetails: getRouteDetails,
-              )
-            : TransportDetailScreen(
-                routeCode: _routeCode,
-                getRouteDetails: getRouteDetails,
-                liveBuses: liveBuses,
-              ),
-      ),
+    _detailApp(
+      _mapManager(engine),
+      _routingManager(link),
+      liveBuses: liveBuses,
     ),
   );
   await tester.pumpAndSettle();
@@ -276,6 +307,34 @@ void main() {
       expect(_layerIds(engine), ['route-layer']);
       expect(engine.lastLayers.single.lines.single.id, 'route-line');
       expect(tester.takeException(), isNull);
+      await _leaveDetail(tester);
+    });
+  });
+
+  group('liveBuses: true, provider replaced during a request', () {
+    testWidgets('does not overlap requests and polls at once when the old one '
+        'answers', (tester) async {
+      final oldLink = _GatedLink(_busyFleet);
+      final newLink = _FakeLink(_busyFleet);
+      final engine = _FakeMapEngine();
+      final mapManager = _mapManager(engine);
+      await tester.pumpWidget(
+        _detailApp(mapManager, _routingManager(oldLink), liveBuses: true),
+      );
+      await tester.pumpAndSettle();
+      expect(oldLink.requests, 1);
+
+      await tester.pumpWidget(
+        _detailApp(mapManager, _routingManager(newLink), liveBuses: true),
+      );
+      await tester.pump();
+      expect(newLink.requests, 0);
+
+      oldLink.release();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      expect(newLink.requests, 1);
+      expect(_busIds(engine), unorderedEquals(['vehicle-a', 'vehicle-b']));
       await _leaveDetail(tester);
     });
   });

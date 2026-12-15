@@ -30,19 +30,6 @@ IconData gtfsRouteTypeIcon(GtfsRouteType? type) {
   }
 }
 
-/// The GTFS route id of an OTP pattern [code] (`<routeGtfsId>:<directionId>:<nn>`),
-/// the id live vehicles carry as `routeId`.
-///
-/// The route id may itself contain ':' (`1:1180`, `atu:ATU-R-1344`), so it is
-/// everything before the last two segments. Null when the code does not
-/// follow the convention (fewer than 3 segments or an empty id).
-String? routeGtfsIdFromPatternCode(String code) {
-  final segments = code.split(':');
-  if (segments.length < 3) return null;
-  final id = segments.sublist(0, segments.length - 2).join(':');
-  return id.isEmpty ? null : id;
-}
-
 /// Represents a transport route for display in the list
 class TransportRoute {
   final String id;
@@ -86,7 +73,12 @@ class TransportRoute {
   /// patterns of lima.trufi.dev on 2026-12-14. Null when the code does not
   /// follow the convention (fewer than 3 segments or an empty id), so no
   /// live badge is shown.
-  String? get routeGtfsId => routeGtfsIdFromPatternCode(code);
+  String? get routeGtfsId {
+    final segments = code.split(':');
+    if (segments.length < 3) return null;
+    final id = segments.sublist(0, segments.length - 2).join(':');
+    return id.isEmpty ? null : id;
+  }
 
   /// Gets the route name prefix (e.g., "MiniBus 1" from "MiniBus 1: Origen → Destino")
   String get longNamePrefix {
