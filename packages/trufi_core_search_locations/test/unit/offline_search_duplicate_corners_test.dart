@@ -58,8 +58,205 @@ Future<List<SearchLocation>> _junctionsOf(
   return service.junctionsOf(streetRef);
 }
 
+Future<List<SearchLocation>> _search(
+  Map<String, dynamic> json,
+  String query, {
+  int limitPerCategory = 5,
+}) async {
+  final assetPath = 'assets/search/duplicate_corners_${_assetCount++}.json';
+  _serve(assetPath, json);
+  final service = OfflineSearchDataService(
+    assetPath: assetPath,
+    limitPerCategory: limitPerCategory,
+  );
+  addTearDown(service.dispose);
+  return service.search(query);
+}
+
+Iterable<SearchLocation> _junctionRows(List<SearchLocation> rows) =>
+    rows.where((r) => r.id.startsWith('junction:'));
+
+/// Argentina and Faucett, each split in two municipalities, as in issue 24.
+Map<String, dynamic> _argentinaFaucettIndex() => _index(
+  streets: {
+    's2579': _street('Avenida República de Argentina', 'Callao'),
+    's2580': _street(
+      'Avenida República de Argentina',
+      'Carmen de La Legua-Reynoso',
+    ),
+    's1330': _street('Avenida Elmer Faucett', 'Callao'),
+    's1331': _street('Avenida Elmer Faucett', 'Carmen de La Legua-Reynoso'),
+  },
+  junctions: {
+    's2579': [
+      _corner('s1330', -77.0983034, -12.0484579),
+      _corner('s1331', -77.0983084, -12.0483761),
+    ],
+    's2580': [_corner('s1331', -77.0983084, -12.0483761)],
+    's1330': [_corner('s2579', -77.0983034, -12.0484579)],
+    's1331': [
+      _corner('s2579', -77.0983084, -12.0483761),
+      _corner('s2580', -77.0983084, -12.0483761),
+    ],
+  },
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('search «a y b»', () {
+    test('returns one row for Argentina y Faucett', () async {
+      final rows = await _search(
+        _argentinaFaucettIndex(),
+        'argentina y faucett',
+      );
+
+      final junctions = _junctionRows(rows).toList();
+      expect(junctions.map((r) => r.id), ['junction:s2579:s1330']);
+      expect(junctions.single.address, 'Callao / Carmen de La Legua-Reynoso');
+    });
+
+    test('returns one row for Faucett y Argentina', () async {
+      final rows = await _search(
+        _argentinaFaucettIndex(),
+        'faucett y argentina',
+      );
+
+      final junctions = _junctionRows(rows).toList();
+      expect(junctions.map((r) => r.id), ['junction:s1330:s2579']);
+      expect(junctions.single.address, 'Callao / Carmen de La Legua-Reynoso');
+    });
+
+    test('returns one row for Grau y Huánuco', () async {
+      const point = [-77.0301, -12.0612];
+      final rows = await _search(
+        _index(
+          streets: {
+            's796': _street('Avenida Almirante Miguel Grau', 'La Victoria'),
+            's797': _street('Avenida Almirante Miguel Grau', 'Lima'),
+            's14217': _street('Jirón Huánuco', 'La Victoria'),
+            's14218': _street('Jirón Huánuco', 'Lima'),
+          },
+          junctions: {
+            's796': [_corner('s14217', point[0], point[1])],
+            's797': [
+              _corner('s14217', point[0], point[1]),
+              _corner('s14218', point[0], point[1]),
+            ],
+          },
+        ),
+        'grau y huanuco',
+      );
+
+      expect(_junctionRows(rows), hasLength(1));
+    });
+
+    test('returns one row for Grau y Junín', () async {
+      const point = [-77.0285, -12.0630];
+      final rows = await _search(
+        _index(
+          streets: {
+            's794': _street('Avenida Almirante Miguel Grau', 'El Agustino'),
+            's797': _street('Avenida Almirante Miguel Grau', 'Lima'),
+            's14603': _street('Jirón Junín', 'El Agustino'),
+            's14606': _street('Jirón Junín', 'Lima'),
+          },
+          junctions: {
+            's794': [
+              _corner('s14603', point[0], point[1]),
+              _corner('s14606', point[0], point[1]),
+            ],
+            's797': [
+              _corner('s14603', point[0], point[1]),
+              _corner('s14606', point[0], point[1]),
+            ],
+          },
+        ),
+        'grau y junin',
+      );
+
+      expect(_junctionRows(rows), hasLength(1));
+    });
+
+    test('keeps Lucanas and Prolongación Lucanas at one point', () async {
+      final rows = await _search(
+        _index(
+          streets: {
+            's796': _street('Avenida Almirante Miguel Grau', 'La Victoria'),
+            's2120': _street('Avenida Lucanas', 'La Victoria'),
+            's2200': _street('Jirón Prolongación Lucanas', 'La Victoria'),
+          },
+          junctions: {
+            's796': [
+              _corner('s2120', -77.0361, -12.0577),
+              _corner('s2200', -77.0361, -12.0577),
+            ],
+          },
+        ),
+        'grau y lucanas',
+      );
+
+      expect(_junctionRows(rows), hasLength(2));
+    });
+
+    test('returns only streets for a query without a separator', () async {
+      final rows = await _search(_argentinaFaucettIndex(), 'argentina');
+
+      expect(rows, isNotEmpty);
+      expect(rows.every((r) => r.id.startsWith('street:')), isTrue);
+    });
+
+    test('answers a query over thousands of corner rows', () async {
+      const streetCount = 3000;
+      final rows = await _search(
+        _index(
+          streets: {
+            'a': _street('Avenida Uno', 'Lima'),
+            for (var i = 0; i < streetCount; i++)
+              's$i': _street('Jirón Dos $i', 'Lima'),
+          },
+          junctions: {
+            'a': [
+              for (var i = 0; i < streetCount; i++)
+                _corner('s$i', -77.0 + i * 0.001, -12.0),
+            ],
+          },
+        ),
+        'uno y dos',
+      );
+
+      expect(_junctionRows(rows), isNotEmpty);
+    });
+  });
+
+  group('limit', () {
+    test('counts merged corners, not raw rows', () async {
+      final rows = await _search(
+        _index(
+          streets: {
+            's1': _street('Avenida Uno', 'Lima'),
+            's2': _street('Jirón Dos', 'La Victoria'),
+            's3': _street('Jirón Dos', 'Lima'),
+            's4': _street('Jirón Tres', 'Lima'),
+          },
+          junctions: {
+            's1': [
+              _corner('s2', -77.0361, -12.0577),
+              _corner('s3', -77.0361, -12.0577),
+              _corner('s4', -77.0300, -12.0600),
+            ],
+          },
+        ),
+        'uno y j',
+        limitPerCategory: 2,
+      );
+
+      expect(_junctionRows(rows).map((r) => r.id), [
+        'junction:s1:s2',
+        'junction:s1:s4',
+      ]);
+    });
+  });
 
   group('junctionsOf', () {
     test(

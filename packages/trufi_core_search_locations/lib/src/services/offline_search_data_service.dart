@@ -236,20 +236,6 @@ String _normalize(String value) {
   return buffer.toString().replaceAll(RegExp(r'\s+'), ' ');
 }
 
-/// Subtitle of the corner of [street] and [other]: the municipality of
-/// [street], plus the other's when the corner sits on a boundary
-/// ("Cercado / Sacaba"). Whichever one is known when the other isn't;
-/// null when neither is. Relies on each street entry belonging to a
-/// single municipality (see the class doc): the corner itself carries no
-/// region in the index, only the two streets do.
-String? _junctionAddress(_Street street, _Street other) {
-  final region = street.region;
-  final otherRegion = other.region;
-  if (region == null) return otherRegion;
-  if (otherRegion == null || otherRegion == region) return region;
-  return '$region / $otherRegion';
-}
-
 /// A street name split into its type and the rest, once, at load time.
 class _ParsedName {
   final String normalized;
@@ -725,24 +711,15 @@ class _SearchData {
 
   /// Junctions between a street matching [a] and one matching [b].
   List<SearchLocation> findJunctions(String a, String b, int limit) {
-    final results = <SearchLocation>[];
+    final candidates = <(_Street, _Street, double, double)>[];
     for (final street in _matchingStreets(a)) {
       for (final junction in junctions[street.ref] ?? const []) {
         final other = streets[junction.$1];
         if (other == null || !other.normalized.contains(b)) continue;
-        results.add(
-          SearchLocation(
-            id: 'junction:${street.ref}:${junction.$1}',
-            displayName: '${street.name} & ${other.name}',
-            address: _junctionAddress(street, other),
-            latitude: junction.$2,
-            longitude: junction.$3,
-          ),
-        );
-        if (results.length >= limit) return results;
+        candidates.add((street, other, junction.$2, junction.$3));
       }
     }
-    return results;
+    return _mergeCorners(candidates).take(limit).toList();
   }
 
   /// Whether [streetRef] has at least one well-formed junction.
