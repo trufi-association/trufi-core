@@ -62,13 +62,20 @@ Future<List<SearchLocation>> _search(
   Map<String, dynamic> json,
   String query, {
   int limitPerCategory = 5,
+  double? radius,
 }) async {
   final assetPath = 'assets/search/duplicate_corners_${_assetCount++}.json';
   _serve(assetPath, json);
-  final service = OfflineSearchDataService(
-    assetPath: assetPath,
-    limitPerCategory: limitPerCategory,
-  );
+  final service = radius == null
+      ? OfflineSearchDataService(
+          assetPath: assetPath,
+          limitPerCategory: limitPerCategory,
+        )
+      : OfflineSearchDataService(
+          assetPath: assetPath,
+          limitPerCategory: limitPerCategory,
+          junctionMergeRadiusMeters: radius,
+        );
   addTearDown(service.dispose);
   return service.search(query);
 }
@@ -255,6 +262,48 @@ void main() {
       expect(_junctionRows(rows).map((r) => r.id), [
         'junction:s1:s2',
         'junction:s1:s4',
+      ]);
+    });
+  });
+
+  group('merge radius 0 (no merging)', () {
+    test('junctionsOf lists one row per entry, even at one point', () async {
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's797': _street('Avenida Almirante Miguel Grau', 'Lima'),
+            's14217': _street('Jirón Huánuco', 'La Victoria'),
+            's14218': _street('Jirón Huánuco', 'Lima'),
+          },
+          junctions: {
+            's797': [
+              _corner('s14217', -77.0301, -12.0612),
+              _corner('s14218', -77.0301, -12.0612),
+            ],
+          },
+        ),
+        's797',
+        radius: 0,
+      );
+
+      expect(rows.map((r) => r.id), [
+        'junction:s797:s14217',
+        'junction:s797:s14218',
+      ]);
+      expect(rows.map((r) => r.address), ['Lima / La Victoria', 'Lima']);
+    });
+
+    test('search lists every Argentina y Faucett entry pair', () async {
+      final rows = await _search(
+        _argentinaFaucettIndex(),
+        'argentina y faucett',
+        radius: 0,
+      );
+
+      expect(_junctionRows(rows).map((r) => r.id), [
+        'junction:s2579:s1330',
+        'junction:s2579:s1331',
+        'junction:s2580:s1331',
       ]);
     });
   });

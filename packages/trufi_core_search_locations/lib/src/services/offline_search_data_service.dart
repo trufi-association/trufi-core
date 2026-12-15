@@ -92,6 +92,8 @@ class OfflineSearchDataService
   /// comes once per entry. The row keeps the first corner's
   /// point and its subtitle names every municipality involved. Same-named
   /// corners further apart are different corners and stay.
+  /// On by default for every app; `0` turns merging off: one row per index
+  /// entry, as before the merge existed.
   final double junctionMergeRadiusMeters;
 
   _SearchData? _data;
@@ -768,8 +770,9 @@ class _SearchData {
       var group = sameNames
           .where(
             (g) =>
+                junctionMergeRadiusMeters > 0 &&
                 distance.as(LengthUnit.Meter, g.point, point) <=
-                junctionMergeRadiusMeters,
+                    junctionMergeRadiusMeters,
           )
           .firstOrNull;
       if (group == null) {
