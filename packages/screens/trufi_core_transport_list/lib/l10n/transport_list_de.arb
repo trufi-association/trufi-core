@@ -155,5 +155,9 @@
   "nearbyUnavailableHint": "Füge den Routing-Engines einen lokalen TrufiPlannerProvider mit gebündeltem GTFS hinzu.",
   "nearbyLoadingData": "Offline-Daten werden geladen…",
   "nearbyFooterNote": "Basierend auf GTFS-Linien und -Fahrplänen",
-  "nearbyOpenDetails": "Liniendetails"
+  "nearbyOpenDetails": "Liniendetails",
+  "refreshRoutes": "Routen aktualisieren",
+  "liveBusesTitle": "Live-Busse",
+  "liveChip": "Live",
+  "liveBadge": "live"
 }

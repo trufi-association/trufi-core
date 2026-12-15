@@ -325,5 +325,21 @@
   "nearbyOpenDetails": "Line details",
   "@nearbyOpenDetails": {
     "description": "Tooltip of the chevron that opens the route detail of a nearby line"
+  },
+  "refreshRoutes": "Refresh routes",
+  "@refreshRoutes": {
+    "description": "Menu entry of the routes list refresh button that reloads the list"
+  },
+  "liveBusesTitle": "Live buses",
+  "@liveBusesTitle": {
+    "description": "Menu entry of the routes list refresh button with the switch that shows which routes have buses reporting"
+  },
+  "liveChip": "Live",
+  "@liveChip": {
+    "description": "Green chip next to the route count while the live buses switch is on"
+  },
+  "liveBadge": "live",
+  "@liveBadge": {
+    "description": "Small green badge on a route card whose route has buses reporting now"
   }
 }

@@ -10,12 +10,16 @@ class RouteCountIndicator extends StatelessWidget {
     required this.label,
     this.icon = Icons.route_rounded,
     this.isFiltered = false,
+    this.trailing,
   });
 
   /// Already localized ("657 routes", "12 lines within 300 m").
   final String label;
   final IconData icon;
   final bool isFiltered;
+
+  /// Placed to the right of the pill, e.g. the live buses chip.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +56,7 @@ class RouteCountIndicator extends StatelessWidget {
               ],
             ),
           ),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ],
       ),
     );

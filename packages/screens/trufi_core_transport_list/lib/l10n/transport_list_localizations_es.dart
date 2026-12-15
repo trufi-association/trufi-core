@@ -258,4 +258,16 @@ class TransportListLocalizationsEs extends TransportListLocalizations {
 
   @override
   String get nearbyOpenDetails => 'Detalles de la línea';
+
+  @override
+  String get refreshRoutes => 'Actualizar rutas';
+
+  @override
+  String get liveBusesTitle => 'Buses en vivo';
+
+  @override
+  String get liveChip => 'En vivo';
+
+  @override
+  String get liveBadge => 'en vivo';
 }

@@ -6,6 +6,7 @@ import 'package:trufi_core_maps/trufi_core_maps.dart' show MapsLocalizations;
 import 'package:trufi_core_routing/trufi_core_routing.dart';
 
 import '../l10n/transport_list_localizations.dart';
+import 'live/live_routes_controller.dart';
 import 'otp_transport_data_provider.dart';
 import 'repository/transport_list_cache.dart';
 import 'transport_detail_screen.dart';
@@ -67,10 +68,20 @@ class TransportListTrufiScreen extends TrufiScreen {
   /// feeds whose stops are synthetic (trufi-sanaa#18).
   final bool showStops;
 
+  /// Adds the live buses switch, the "Live" chip and the per-route badge to
+  /// the routes list. Off by default; it only shows when the current routing
+  /// engine serves OTP vehicle positions.
+  final bool liveBuses;
+
+  /// Value of the live buses switch until the user changes it.
+  final bool liveBusesInitiallyEnabled;
+
   TransportListTrufiScreen({
     this.dataProviderBuilder,
     this.shareBaseUrl,
     this.showStops = true,
+    this.liveBuses = false,
+    this.liveBusesInitiallyEnabled = true,
   });
 
   @override
@@ -84,6 +95,8 @@ class TransportListTrufiScreen extends TrufiScreen {
       (_) => _TransportListScreenWidget(
         dataProviderBuilder: dataProviderBuilder,
         shareBaseUrl: shareBaseUrl,
+        liveBuses: liveBuses,
+        liveBusesInitiallyEnabled: liveBusesInitiallyEnabled,
       );
 
   @override
@@ -144,10 +157,14 @@ class _TransportListScreenWidget extends StatefulWidget {
   final TransportListDataProvider Function(BuildContext context)?
   dataProviderBuilder;
   final String? shareBaseUrl;
+  final bool liveBuses;
+  final bool liveBusesInitiallyEnabled;
 
   const _TransportListScreenWidget({
     this.dataProviderBuilder,
     this.shareBaseUrl,
+    this.liveBuses = false,
+    this.liveBusesInitiallyEnabled = true,
   });
 
   @override
@@ -159,6 +176,7 @@ class _TransportListScreenWidgetState
     extends State<_TransportListScreenWidget> {
   TransportListDataProvider? _dataProvider;
   TransportListCache? _cache;
+  LiveRoutesController? _liveRoutes;
   bool _initialized = false;
 
   /// Last `operator` query parameter applied from the URL. Tracked so the
@@ -174,6 +192,7 @@ class _TransportListScreenWidgetState
     if (!_initialized) {
       _initialized = true;
       _initializeDataProvider();
+      if (widget.liveBuses) _initializeLiveRoutes();
     }
 
     _syncOperatorFromUrl();
@@ -245,8 +264,22 @@ class _TransportListScreenWidgetState
     }
   }
 
+  /// The list's live buses need the OTP vehicle positions; with any other
+  /// provider the feature stays hidden.
+  void _initializeLiveRoutes() {
+    final provider = RoutingEngineManager.read(
+      context,
+    ).currentEngine.realtimeVehiclesProvider;
+    if (provider is! OtpVehiclePositionsProvider) return;
+    _liveRoutes = LiveRoutesController(
+      provider: provider,
+      initiallyEnabled: widget.liveBusesInitiallyEnabled,
+    )..initialize();
+  }
+
   @override
   void dispose() {
+    _liveRoutes?.dispose();
     _dataProvider?.dispose();
     _cache?.dispose();
     super.dispose();
@@ -262,6 +295,7 @@ class _TransportListScreenWidgetState
     // This widget only shows the list - detail is handled by sub-route
     return TransportListContent(
       dataProvider: dataProvider,
+      liveRoutes: _liveRoutes,
       onClearAgencyFilter: _clearAgencyFilter,
       onShowOperatorQr: _canShareOperatorQr ? _showOperatorQr : null,
       onRouteTap: (route) {
