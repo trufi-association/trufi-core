@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:graphql/client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:trufi_core_interfaces/trufi_core_interfaces.dart';
 import 'package:trufi_core_routing/trufi_core_routing.dart';
 import 'package:trufi_core_transport_list/src/live/live_routes_controller.dart';
 import 'package:trufi_core_utils/trufi_core_utils.dart';
@@ -36,15 +39,15 @@ void main() {
 
   LiveRoutesController build({
     bool initiallyEnabled = true,
-    bool withProvider = true,
+    bool Function()? isVisible,
+    StorageService? storage,
   }) => LiveRoutesController(
-    provider: withProvider
-        ? OtpVehiclePositionsProvider(endpoint: 'http://otp', link: link)
-        : null,
+    provider: OtpVehiclePositionsProvider(endpoint: 'http://otp', link: link),
     initiallyEnabled: initiallyEnabled,
-    storage: SharedPreferencesStorage(),
+    storage: storage ?? SharedPreferencesStorage(),
     now: () => clock,
     pollInterval: _tick,
+    isVisible: isVisible,
   );
 
   var disposedByTest = false;
@@ -154,7 +157,7 @@ void main() {
     });
   });
 
-  group('switch off and availability', () {
+  group('switch off', () {
     test('turning off empties the set and stops requests', () async {
       link = _FakeLink(
         () => fleet({
@@ -183,17 +186,6 @@ void main() {
       expect(link.requests, 0);
     });
 
-    test('without provider the feature is unavailable and idle', () async {
-      controller = build(withProvider: false);
-
-      await controller.initialize();
-      await Future<void>.delayed(_tick * 3);
-
-      expect(controller.isAvailable, isFalse);
-      expect(controller.liveRouteIds.value, isEmpty);
-      expect(link.requests, 0);
-    });
-
     test('no request reaches the link after dispose', () async {
       controller = build();
       await controller.initialize();
@@ -206,6 +198,101 @@ void main() {
       await Future<void>.delayed(_tick * 5);
 
       expect(link.requests, requestsAtDispose);
+    });
+  });
+
+  group('visibility', () {
+    test('no request while hidden, requests again once visible', () async {
+      var isVisible = false;
+      controller = build(isVisible: () => isVisible);
+
+      await controller.initialize();
+      await Future<void>.delayed(_tick * 5);
+      expect(link.requests, 0);
+
+      isVisible = true;
+      await _until(() => link.requests > 0);
+
+      isVisible = false;
+      await Future<void>.delayed(_tick * 2);
+      final requestsWhenHidden = link.requests;
+      await Future<void>.delayed(_tick * 5);
+      expect(link.requests, requestsWhenHidden);
+    });
+  });
+
+  group('dispose and storage failures', () {
+    test(
+      'disposing before initialize ends leaves no timer or request',
+      () async {
+        controller = build();
+
+        final initializing = controller.initialize();
+        controller.dispose();
+        disposedByTest = true;
+        await initializing;
+        await Future<void>.delayed(_tick * 5);
+
+        expect(link.requests, 0);
+      },
+    );
+
+    test('setEnabled after dispose does nothing', () async {
+      controller = build(initiallyEnabled: false);
+      controller.dispose();
+      disposedByTest = true;
+
+      await controller.setEnabled(true);
+      await Future<void>.delayed(_tick * 3);
+
+      expect(link.requests, 0);
+    });
+
+    test('a failing storage keeps the default on initialize', () async {
+      controller = build(storage: _ThrowingStorage());
+
+      await controller.initialize();
+
+      expect(controller.enabled.value, isTrue);
+    });
+
+    test('a failing storage still applies setEnabled', () async {
+      controller = build(storage: _ThrowingStorage());
+
+      await controller.setEnabled(false);
+
+      expect(controller.enabled.value, isFalse);
+    });
+  });
+
+  group('switching off and on during a request', () {
+    test('one request at a time, badges right after it completes', () async {
+      final gate = Completer<void>();
+      var concurrent = 0;
+      var maxConcurrent = 0;
+      link = _FakeLink(
+        () => fleet({
+          '1:1180': [vehicle('a', age: const Duration(minutes: 1))],
+        }),
+        beforeAnswer: () async {
+          concurrent++;
+          if (concurrent > maxConcurrent) maxConcurrent = concurrent;
+          if (!gate.isCompleted) await gate.future;
+          concurrent--;
+        },
+      );
+      controller = build();
+      await controller.initialize();
+      await _until(() => link.requests == 1);
+
+      await controller.setEnabled(false);
+      await controller.setEnabled(true);
+      await Future<void>.delayed(_tick * 2);
+      gate.complete();
+      await _until(() => controller.liveRouteIds.value.isNotEmpty);
+
+      expect(maxConcurrent, 1);
+      expect(controller.hasLiveRoute('1180'), isTrue);
     });
   });
 
@@ -247,14 +334,16 @@ Future<void> _until(bool Function() condition) async {
 /// Answers each request with what [answer] returns: a data map, a list of
 /// [GraphQLError]s, or throws.
 class _FakeLink extends Link {
-  _FakeLink(this.answer);
+  _FakeLink(this.answer, {this.beforeAnswer});
 
   final Object Function() answer;
+  final Future<void> Function()? beforeAnswer;
   int requests = 0;
 
   @override
   Stream<Response> request(Request request, [NextLink? forward]) async* {
     requests++;
+    await beforeAnswer?.call();
     final result = answer();
     if (result is List<GraphQLError>) {
       yield Response(response: const <String, dynamic>{}, errors: result);
@@ -265,4 +354,11 @@ class _FakeLink extends Link {
       );
     }
   }
+}
+
+/// A storage whose every operation fails.
+class _ThrowingStorage implements StorageService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('storage down');
 }

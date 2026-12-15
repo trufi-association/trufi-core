@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/single_child_widget.dart';
@@ -73,7 +75,8 @@ class TransportListTrufiScreen extends TrufiScreen {
   /// engine serves OTP vehicle positions.
   final bool liveBuses;
 
-  /// Value of the live buses switch until the user changes it.
+  /// Value of the live buses switch until the user changes it. Off by
+  /// default, like `HomeScreenConfig.liveVehiclesInitiallyEnabled`.
   final bool liveBusesInitiallyEnabled;
 
   TransportListTrufiScreen({
@@ -81,7 +84,7 @@ class TransportListTrufiScreen extends TrufiScreen {
     this.shareBaseUrl,
     this.showStops = true,
     this.liveBuses = false,
-    this.liveBusesInitiallyEnabled = true,
+    this.liveBusesInitiallyEnabled = false,
   });
 
   @override
@@ -165,7 +168,7 @@ class _TransportListScreenWidget extends StatefulWidget {
     this.dataProviderBuilder,
     this.shareBaseUrl,
     this.liveBuses = false,
-    this.liveBusesInitiallyEnabled = true,
+    this.liveBusesInitiallyEnabled = false,
   });
 
   @override
@@ -275,7 +278,9 @@ class _TransportListScreenWidgetState
     _liveRoutes = LiveRoutesController(
       provider: provider,
       initiallyEnabled: widget.liveBusesInitiallyEnabled,
-    )..initialize();
+      isVisible: () => mounted && (ModalRoute.of(context)?.isCurrent ?? true),
+    );
+    unawaited(_liveRoutes!.initialize());
   }
 
   @override
