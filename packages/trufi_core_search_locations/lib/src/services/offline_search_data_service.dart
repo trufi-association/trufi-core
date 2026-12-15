@@ -83,6 +83,15 @@ class OfflineSearchDataService
   /// Defaults to Spanish; another language simply never matches a type.
   final List<List<String>> streetTypeRanks;
 
+  /// Corners of one street that share both street names (main name, not
+  /// the municipality) and lie within this many metres of the first of them
+  /// are listed once by [junctionsOf]: a crossing street split by a
+  /// municipality boundary has one index entry per side, so the same
+  /// physical corner comes once per entry. The row keeps the first corner's
+  /// point and its subtitle names every municipality involved. Same-named
+  /// corners further apart are different corners and stay.
+  final double junctionMergeRadiusMeters;
+
   _SearchData? _data;
   Future<_SearchData>? _loading;
 
@@ -92,7 +101,11 @@ class OfflineSearchDataService
     this.junctionSeparators = const ['y', 'and', 'esq', 'esquina', 'con', '&'],
     this.focus,
     this.streetTypeRanks = defaultStreetTypeRanks,
-  });
+    this.junctionMergeRadiusMeters = 50,
+  }) : assert(
+         junctionMergeRadiusMeters >= 0,
+         'junctionMergeRadiusMeters must not be negative',
+       );
 
   /// Spanish street types: avenues and main roads, then calles and jirones,
   /// then pasajes.
@@ -134,6 +147,7 @@ class OfflineSearchDataService
       jsonDecode(raw) as Map<String, dynamic>,
       types: _StreetTypes(streetTypeRanks),
       focus: focus,
+      junctionMergeRadiusMeters: junctionMergeRadiusMeters,
     );
   }
 
@@ -557,16 +571,19 @@ class _SearchData {
   final Map<String, _Street> streets;
   final Map<String, List<(String ref, double lat, double lon)>> junctions;
   final _StreetTypes types;
+  final double junctionMergeRadiusMeters;
   _SearchData({
     required this.streets,
     required this.junctions,
     required this.types,
+    required this.junctionMergeRadiusMeters,
   });
 
   factory _SearchData.fromJson(
     Map<String, dynamic> json, {
     required _StreetTypes types,
     required LatLng? focus,
+    required double junctionMergeRadiusMeters,
   }) {
     final streets = <String, _Street>{};
     (json['streets'] as Map<String, dynamic>? ?? {}).forEach((ref, value) {
@@ -622,6 +639,7 @@ class _SearchData {
       streets: streets,
       junctions: junctions,
       types: types,
+      junctionMergeRadiusMeters: junctionMergeRadiusMeters,
     );
   }
 
@@ -735,16 +753,69 @@ class _SearchData {
   List<SearchLocation> junctionsOf(String streetRef) {
     final street = streets[streetRef];
     if (street == null) return const [];
-    return [
+    return _mergeCorners([
       for (final junction in junctions[streetRef] ?? const [])
         if (streets[junction.$1] case final other?)
-          SearchLocation(
-            id: 'junction:$streetRef:${junction.$1}',
-            displayName: '${street.name} & ${other.name}',
-            address: _junctionAddress(street, other),
-            latitude: junction.$2,
-            longitude: junction.$3,
-          ),
+          (street, other, junction.$2, junction.$3),
+    ]);
+  }
+
+  /// One row per physical corner of [candidates], in index order: a candidate
+  /// joins the first group with the same street names whose first corner is
+  /// within [junctionMergeRadiusMeters] (never chained through later
+  /// members), else starts a group. The row is the group's first corner, its
+  /// subtitle the municipalities of all its members.
+  List<SearchLocation> _mergeCorners(
+    List<(_Street street, _Street other, double lat, double lon)> candidates,
+  ) {
+    const distance = Distance();
+    final groups = <_CornerGroup>[];
+    final groupsByNames = <String, List<_CornerGroup>>{};
+    for (final candidate in candidates) {
+      final (street, other, lat, lon) = candidate;
+      final names = '${street.normalizedName}|${other.normalizedName}';
+      final sameNames = groupsByNames.putIfAbsent(names, () => []);
+      final point = LatLng(lat, lon);
+      var group = sameNames
+          .where(
+            (g) =>
+                distance.as(LengthUnit.Meter, g.point, point) <=
+                junctionMergeRadiusMeters,
+          )
+          .firstOrNull;
+      if (group == null) {
+        group = _CornerGroup(street, other, point);
+        sameNames.add(group);
+        groups.add(group);
+      }
+      group.addRegions(street, other);
+    }
+    return [
+      for (final group in groups)
+        SearchLocation(
+          id: 'junction:${group.street.ref}:${group.other.ref}',
+          displayName: '${group.street.name} & ${group.other.name}',
+          address: group.regions.isEmpty ? null : group.regions.join(' / '),
+          latitude: group.point.latitude,
+          longitude: group.point.longitude,
+        ),
     ];
+  }
+}
+
+/// The corners [_SearchData._mergeCorners] found to be one: the first
+/// one's streets and point, and the municipalities of all of them.
+class _CornerGroup {
+  final _Street street;
+  final _Street other;
+  final LatLng point;
+  final List<String> regions = [];
+
+  _CornerGroup(this.street, this.other, this.point);
+
+  void addRegions(_Street street, _Street other) {
+    for (final region in [street.region, other.region]) {
+      if (region != null && !regions.contains(region)) regions.add(region);
+    }
   }
 }

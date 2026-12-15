@@ -1,0 +1,319 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:trufi_core_search_locations/trufi_core_search_locations.dart';
+
+/// rootBundle caches a string per key, so each index gets its own key.
+var _assetCount = 0;
+
+/// Metres per degree of latitude on the sphere latlong2 measures with
+/// (about); the tests that depend on it leave a margin of a metre.
+const _metersPerDegree = 111195.0;
+
+double _northOf(double lat, double meters) => lat + meters / _metersPerDegree;
+
+/// A `search.json` in the exporter's json-compact shape. A street is
+/// `[name, alternativeNames, [lon, lat], region]`, a junction
+/// `[otherRef, [lon, lat]]`.
+Map<String, dynamic> _index({
+  required Map<String, List<Object?>> streets,
+  required Map<String, List<Object?>> junctions,
+}) => {'streets': streets, 'streetJunctions': junctions};
+
+List<Object?> _street(String name, String? region) => [
+  name,
+  <String>[],
+  [-77.0, -12.0],
+  region,
+];
+
+List<Object?> _corner(String other, double lon, double lat) => [
+  other,
+  [lon, lat],
+];
+
+void _serve(String assetPath, Map<String, dynamic> json) {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMessageHandler('flutter/assets', (message) async {
+        final key = utf8.decode(message!.buffer.asUint8List());
+        if (key != assetPath) return null;
+        return utf8.encoder.convert(jsonEncode(json)).buffer.asByteData();
+      });
+}
+
+Future<List<SearchLocation>> _junctionsOf(
+  Map<String, dynamic> json,
+  String streetRef, {
+  double? radius,
+}) async {
+  final assetPath = 'assets/search/duplicate_corners_${_assetCount++}.json';
+  _serve(assetPath, json);
+  final service = radius == null
+      ? OfflineSearchDataService(assetPath: assetPath)
+      : OfflineSearchDataService(
+          assetPath: assetPath,
+          junctionMergeRadiusMeters: radius,
+        );
+  addTearDown(service.dispose);
+  return service.junctionsOf(streetRef);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('junctionsOf', () {
+    test(
+      'lists a corner once when the crossing street is split in two',
+      () async {
+        const point = [-77.0361, -12.0577];
+        final rows = await _junctionsOf(
+          _index(
+            streets: {
+              's797': _street('Avenida Almirante Miguel Grau', 'Lima'),
+              's14217': _street('Jirón Huánuco', 'La Victoria'),
+              's14218': _street('Jirón Huánuco', 'Lima'),
+              's14603': _street('Jirón Junín', 'El Agustino'),
+              's14606': _street('Jirón Junín', 'Lima'),
+              's2120': _street('Avenida Lucanas', 'La Victoria'),
+              's2121': _street('Avenida Lucanas', 'Lima'),
+            },
+            junctions: {
+              's797': [
+                _corner('s14217', -77.0301, -12.0612),
+                _corner('s14218', -77.0301, -12.0612),
+                _corner('s14603', -77.0285, -12.0630),
+                _corner('s14606', -77.0285, -12.0630),
+                _corner('s2120', point[0], point[1]),
+                _corner('s2121', point[0], point[1]),
+              ],
+            },
+          ),
+          's797',
+        );
+
+        expect(rows.map((r) => r.displayName), [
+          'Avenida Almirante Miguel Grau & Jirón Huánuco',
+          'Avenida Almirante Miguel Grau & Jirón Junín',
+          'Avenida Almirante Miguel Grau & Avenida Lucanas',
+        ]);
+      },
+    );
+
+    test(
+      'names every municipality of a merged corner in the subtitle',
+      () async {
+        final rows = await _junctionsOf(
+          _index(
+            streets: {
+              's797': _street('Avenida Almirante Miguel Grau', 'Lima'),
+              's14217': _street('Jirón Huánuco', 'La Victoria'),
+              's14218': _street('Jirón Huánuco', 'Lima'),
+              's14603': _street('Jirón Junín', 'El Agustino'),
+              's14606': _street('Jirón Junín', 'Lima'),
+            },
+            junctions: {
+              's797': [
+                _corner('s14217', -77.0301, -12.0612),
+                _corner('s14218', -77.0301, -12.0612),
+                _corner('s14603', -77.0285, -12.0630),
+                _corner('s14606', -77.0285, -12.0630),
+              ],
+            },
+          ),
+          's797',
+        );
+
+        expect(rows.map((r) => r.address), [
+          'Lima / La Victoria',
+          'Lima / El Agustino',
+        ]);
+      },
+    );
+
+    test('merges two split streets 9 m apart into the first corner', () async {
+      const first = [-77.0983034, -12.0484579];
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's2579': _street('Avenida República de Argentina', 'Callao'),
+            's2580': _street(
+              'Avenida República de Argentina',
+              'Carmen de La Legua-Reynoso',
+            ),
+            's1330': _street('Avenida Elmer Faucett', 'Callao'),
+            's1331': _street(
+              'Avenida Elmer Faucett',
+              'Carmen de La Legua-Reynoso',
+            ),
+            's9': _street('Calle Sin Relación', 'Callao'),
+          },
+          junctions: {
+            's2579': [
+              _corner('s1330', first[0], first[1]),
+              _corner('s1331', -77.0983084, -12.0483761),
+              _corner('s9', -77.0900, -12.0400),
+            ],
+          },
+        ),
+        's2579',
+      );
+
+      expect(rows.map((r) => r.id), [
+        'junction:s2579:s1330',
+        'junction:s2579:s9',
+      ]);
+      expect(rows.first.latitude, first[1]);
+      expect(rows.first.longitude, first[0]);
+      expect(rows.first.address, 'Callao / Carmen de La Legua-Reynoso');
+    });
+
+    test('keeps two corners of different names at the same point', () async {
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's796': _street('Avenida Almirante Miguel Grau', 'La Victoria'),
+            's2120': _street('Avenida Lucanas', 'La Victoria'),
+            's2200': _street('Jirón Prolongación Lucanas', 'La Victoria'),
+          },
+          junctions: {
+            's796': [
+              _corner('s2120', -77.0361, -12.0577),
+              _corner('s2200', -77.0361, -12.0577),
+            ],
+          },
+        ),
+        's796',
+      );
+
+      expect(rows, hasLength(2));
+    });
+
+    test('keeps two same-named corners 60 m apart', () async {
+      const lat = -12.0577;
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's1': _street('Avenida Uno', 'Lima'),
+            's2': _street('Jirón Dos', 'Lima'),
+            's3': _street('Jirón Dos', 'Lima'),
+          },
+          junctions: {
+            's1': [
+              _corner('s2', -77.0361, lat),
+              _corner('s3', -77.0361, _northOf(lat, 60)),
+            ],
+          },
+        ),
+        's1',
+      );
+
+      expect(rows, hasLength(2));
+    });
+
+    test('merges at 49 m and keeps apart at 51 m (radius 50)', () async {
+      const lat = -12.0577;
+      Map<String, dynamic> indexWithGap(double meters) => _index(
+        streets: {
+          's1': _street('Avenida Uno', 'Lima'),
+          's2': _street('Jirón Dos', 'Lima'),
+          's3': _street('Jirón Dos', 'Lima'),
+        },
+        junctions: {
+          's1': [
+            _corner('s2', -77.0361, lat),
+            _corner('s3', -77.0361, _northOf(lat, meters)),
+          ],
+        },
+      );
+
+      final at49 = await _junctionsOf(indexWithGap(49), 's1');
+      final at51 = await _junctionsOf(indexWithGap(51), 's1');
+
+      expect((at49.length, at51.length), (1, 2));
+    });
+
+    test('keeps the Paseo de la República corners 72.8 m apart', () async {
+      const lat = -12.0577;
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's796': _street('Avenida Almirante Miguel Grau', 'La Victoria'),
+            's797': _street('Avenida Almirante Miguel Grau', 'Lima'),
+            's2418': _street('Paseo de la República', 'La Victoria'),
+            's2419': _street('Paseo de la República', 'Lima'),
+          },
+          junctions: {
+            's796': [
+              _corner('s2418', -77.0361, lat),
+              _corner('s2419', -77.0361, _northOf(lat, 72.8)),
+            ],
+          },
+        ),
+        's796',
+      );
+
+      expect(rows, hasLength(2));
+    });
+
+    test('keeps order and every row on an index without regions', () async {
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's1': [
+              'Avenida Uno',
+              <String>[],
+              [-77.0, -12.0],
+            ],
+            's2': [
+              'Jirón Dos',
+              <String>[],
+              [-77.0, -12.0],
+            ],
+            's3': [
+              'Jirón Tres',
+              <String>[],
+              [-77.0, -12.0],
+            ],
+          },
+          junctions: {
+            's1': [
+              _corner('s3', -77.0361, -12.0577),
+              _corner('s2', -77.0300, -12.0600),
+            ],
+          },
+        ),
+        's1',
+      );
+
+      expect(rows.map((r) => (r.id, r.address)), [
+        ('junction:s1:s3', null),
+        ('junction:s1:s2', null),
+      ]);
+    });
+
+    test('keeps a 9 m pair apart with a 5 m merge radius', () async {
+      final rows = await _junctionsOf(
+        _index(
+          streets: {
+            's2579': _street('Avenida República de Argentina', 'Callao'),
+            's1330': _street('Avenida Elmer Faucett', 'Callao'),
+            's1331': _street(
+              'Avenida Elmer Faucett',
+              'Carmen de La Legua-Reynoso',
+            ),
+          },
+          junctions: {
+            's2579': [
+              _corner('s1330', -77.0983034, -12.0484579),
+              _corner('s1331', -77.0983084, -12.0483761),
+            ],
+          },
+        ),
+        's2579',
+        radius: 5,
+      );
+
+      expect(rows, hasLength(2));
+    });
+  });
+}
