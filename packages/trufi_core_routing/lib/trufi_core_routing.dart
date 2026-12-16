@@ -21,6 +21,7 @@ export 'src/models/service_hours.dart';
 export 'src/models/service_hours_lookup.dart';
 export 'src/models/step.dart';
 export 'src/models/stop.dart';
+export 'src/models/stop_long_name.dart';
 export 'src/models/transit_route.dart';
 export 'src/models/transport_mode.dart';
 export 'src/models/vertex_type.dart';

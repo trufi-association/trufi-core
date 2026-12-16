@@ -317,6 +317,24 @@ class POI extends Equatable {
     return value is String && value.isNotEmpty ? value : null;
   }
 
+  /// The full name of a stop whose [displayName] is only a short code,
+  /// written by the app's stop-layer generator (trufi-lima#27), e.g. the
+  /// code `OBE_UNI` and the long name `AV. O. BENAVIDES - AV. UNIVERSITARIA`.
+  ///
+  /// Null when the value is not a string, is empty, or repeats [displayName]
+  /// apart from case and whitespace. Not the OSM `description`.
+  String? get longName {
+    final value = properties['longName'];
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return null;
+    if (_comparable(trimmed) == _comparable(displayName)) return null;
+    return trimmed;
+  }
+
+  static String _comparable(String text) =>
+      text.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+
   @override
   List<Object?> get props => [id, position, name, category.name, subcategory];
 }

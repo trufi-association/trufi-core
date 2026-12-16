@@ -155,5 +155,9 @@
   "nearbyUnavailableHint": "Añade a los motores de rutas un TrufiPlannerProvider local con un GTFS incluido en la app.",
   "nearbyLoadingData": "Cargando datos sin conexión…",
   "nearbyFooterNote": "Basado en rutas y horarios GTFS",
-  "nearbyOpenDetails": "Detalles de la línea"
+  "nearbyOpenDetails": "Detalles de la línea",
+  "refreshRoutes": "Actualizar rutas",
+  "liveBusesTitle": "Buses en vivo",
+  "liveChip": "En vivo",
+  "liveBadge": "en vivo"
 }

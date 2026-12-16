@@ -37,4 +37,34 @@ void main() {
   test('a vehicle with no timestamp counts as fresh', () {
     expect(_Fleet([bus()]).hasDataForRoute('1:1132', now: now), isTrue);
   });
+
+  group('isFreshVehicle', () {
+    test('is fresh when it reported just now', () {
+      expect(isFreshVehicle(bus(at: now), now), isTrue);
+    });
+
+    test('is fresh exactly at the max age', () {
+      final at = now.subtract(realtimeMaxVehicleAge);
+      expect(isFreshVehicle(bus(at: at), now), isTrue);
+    });
+
+    test('is stale one second past the max age', () {
+      final at = now.subtract(
+        realtimeMaxVehicleAge + const Duration(seconds: 1),
+      );
+      expect(isFreshVehicle(bus(at: at), now), isFalse);
+    });
+
+    test('is fresh when it has no timestamp', () {
+      expect(isFreshVehicle(bus(), now), isTrue);
+    });
+
+    test('honours a custom max age', () {
+      final at = now.subtract(const Duration(minutes: 2));
+      expect(
+        isFreshVehicle(bus(at: at), now, maxAge: const Duration(minutes: 1)),
+        isFalse,
+      );
+    });
+  });
 }

@@ -5,6 +5,7 @@ import 'package:trufi_core_routing_ui/trufi_core_routing_ui.dart'
     show RouteBadge;
 
 import '../models/transport_route.dart';
+import 'live_route_badge.dart';
 
 /// Modern tile widget displaying a transport route in the list
 class TransportTile extends StatelessWidget {
@@ -15,11 +16,15 @@ class TransportTile extends StatelessWidget {
   /// null when the route has no such label (then the headsign is shown).
   final String? directionLabel;
 
+  /// Whether the route has buses reporting now: shows the "live" badge.
+  final bool isLive;
+
   const TransportTile({
     super.key,
     required this.route,
     required this.onTap,
     this.directionLabel,
+    this.isLive = false,
   });
 
   /// Primary title — corridor descriptor.
@@ -150,8 +155,15 @@ class TransportTile extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
+                                  if (isLive) ...[
+                                    const SizedBox(width: 8),
+                                    const LiveRouteBadge(),
+                                  ],
                                 ],
                               ),
+                            ] else if (isLive) ...[
+                              const SizedBox(height: 4),
+                              const LiveRouteBadge(),
                             ],
                             // Service status indicator (when feed has
                             // calendar + frequencies). Always evaluates

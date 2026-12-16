@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/transport_list_localizations.dart';
+import 'live/live_routes_controller.dart';
 import 'models/transport_route.dart';
 import 'transport_list_data_provider.dart';
+import 'widgets/live_chip.dart';
 import 'widgets/route_count_indicator.dart';
 import 'widgets/transport_list_states.dart';
 import 'widgets/transport_tile.dart';
@@ -28,6 +30,10 @@ class TransportListContent extends StatefulWidget {
   /// chip). When null the QR affordances are hidden.
   final void Function(String agencyName)? onShowOperatorQr;
 
+  /// Live buses of the routes list. When null the feature is off: the refresh
+  /// button is a plain button and no chip or badge is shown.
+  final LiveRoutesController? liveRoutes;
+
   const TransportListContent({
     super.key,
     required this.dataProvider,
@@ -35,6 +41,7 @@ class TransportListContent extends StatefulWidget {
     this.showMenuButton = true,
     this.onClearAgencyFilter,
     this.onShowOperatorQr,
+    this.liveRoutes,
   });
 
   @override
@@ -180,6 +187,7 @@ class _TransportListContentState extends State<TransportListContent>
                 _searchFocusNode.unfocus();
               },
               onRefresh: _refreshKeepingFilter,
+              liveRoutes: widget.liveRoutes,
               onMenuPressed: widget.showMenuButton
                   ? () {
                       HapticFeedback.lightImpact();
@@ -200,12 +208,9 @@ class _TransportListContentState extends State<TransportListContent>
 
             // Route count indicator
             if (!state.isLoading && state.filteredRoutes.isNotEmpty)
-              RouteCountIndicator(
-                label: localization.routeCount(state.filteredRoutes.length),
-                icon: isFiltered
-                    ? Icons.filter_list_rounded
-                    : Icons.route_rounded,
-                isFiltered: isFiltered,
+              _buildRouteCount(
+                localization.routeCount(state.filteredRoutes.length),
+                isFiltered,
               ),
 
             // Main content
@@ -213,6 +218,47 @@ class _TransportListContentState extends State<TransportListContent>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRouteCount(String label, bool isFiltered) {
+    Widget indicator({Widget? trailing}) => RouteCountIndicator(
+      label: label,
+      icon: isFiltered ? Icons.filter_list_rounded : Icons.route_rounded,
+      isFiltered: isFiltered,
+      trailing: trailing,
+    );
+
+    final liveRoutes = widget.liveRoutes;
+    if (liveRoutes == null) return indicator();
+    return ValueListenableBuilder<bool>(
+      valueListenable: liveRoutes.enabled,
+      builder: (context, isLiveEnabled, _) =>
+          indicator(trailing: isLiveEnabled ? const LiveChip() : null),
+    );
+  }
+
+  Widget _buildTile(TransportRoute route, Map<String, String> labels) {
+    Widget tile({required bool isLive}) => TransportTile(
+      route: route,
+      directionLabel: labels[route.id],
+      isLive: isLive,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        widget.onRouteTap(route);
+      },
+    );
+
+    final liveRoutes = widget.liveRoutes;
+    if (liveRoutes == null) return tile(isLive: false);
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: liveRoutes.liveRouteIds,
+      builder: (context, _, _) {
+        final routeGtfsId = route.routeGtfsId;
+        return tile(
+          isLive: routeGtfsId != null && liveRoutes.hasLiveRoute(routeGtfsId),
+        );
+      },
     );
   }
 
@@ -335,14 +381,7 @@ class _TransportListContentState extends State<TransportListContent>
                           )
                         : Padding(
                             padding: const EdgeInsets.only(bottom: 12),
-                            child: TransportTile(
-                              route: item.route!,
-                              directionLabel: labels[item.route!.id],
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                widget.onRouteTap(item.route!);
-                              },
-                            ),
+                            child: _buildTile(item.route!, labels),
                           ),
                   );
                 },
@@ -526,6 +565,7 @@ class _SearchHeader extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
   final VoidCallback onRefresh;
+  final LiveRoutesController? liveRoutes;
   final VoidCallback? onMenuPressed;
 
   const _SearchHeader({
@@ -537,8 +577,14 @@ class _SearchHeader extends StatelessWidget {
     required this.onChanged,
     required this.onClear,
     required this.onRefresh,
+    this.liveRoutes,
     this.onMenuPressed,
   });
+
+  void _refresh() {
+    HapticFeedback.lightImpact();
+    onRefresh();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -633,13 +679,14 @@ class _SearchHeader extends StatelessWidget {
 
           // Refresh button
           const SizedBox(width: 12),
-          _RefreshButton(
-            isLoading: isLoading,
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              onRefresh();
-            },
-          ),
+          if (liveRoutes == null)
+            _RefreshButton(isLoading: isLoading, onPressed: _refresh)
+          else
+            _RefreshMenuButton(
+              isLoading: isLoading,
+              onRefresh: _refresh,
+              liveRoutes: liveRoutes!,
+            ),
         ],
       ),
     );
@@ -655,35 +702,118 @@ class _RefreshButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     return Material(
-      color: colorScheme.primaryContainer,
+      color: Theme.of(context).colorScheme.primaryContainer,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: isLoading ? null : onPressed,
         borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: 48,
-          height: 48,
-          alignment: Alignment.center,
-          child: isLoading
-              ? SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: colorScheme.onPrimaryContainer,
-                  ),
-                )
-              : Icon(
-                  Icons.refresh_rounded,
-                  color: colorScheme.onPrimaryContainer,
-                  size: 24,
-                ),
-        ),
+        child: _RefreshButtonFace(isLoading: isLoading),
       ),
+    );
+  }
+}
+
+/// Refresh button that opens a menu with the refresh action and the live
+/// buses switch. It opens while loading too, with the refresh entry disabled.
+class _RefreshMenuButton extends StatelessWidget {
+  final bool isLoading;
+  final VoidCallback onRefresh;
+  final LiveRoutesController liveRoutes;
+
+  const _RefreshMenuButton({
+    required this.isLoading,
+    required this.onRefresh,
+    required this.liveRoutes,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final localization = TransportListLocalizations.of(context);
+
+    return Material(
+      color: colorScheme.primaryContainer,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: PopupMenuButton<_RefreshMenuAction>(
+        tooltip: localization.refreshRoutes,
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        onSelected: (action) {
+          switch (action) {
+            case _RefreshMenuAction.refresh:
+              onRefresh();
+            case _RefreshMenuAction.toggleLiveBuses:
+              liveRoutes.setEnabled(!liveRoutes.enabled.value);
+          }
+        },
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            value: _RefreshMenuAction.refresh,
+            enabled: !isLoading,
+            child: Row(
+              children: [
+                const Icon(Icons.refresh_rounded),
+                const SizedBox(width: 12),
+                Text(localization.refreshRoutes),
+              ],
+            ),
+          ),
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: _RefreshMenuAction.toggleLiveBuses,
+            child: Row(
+              children: [
+                const LiveDot(),
+                const SizedBox(width: 16),
+                Expanded(child: Text(localization.liveBusesTitle)),
+                ValueListenableBuilder<bool>(
+                  valueListenable: liveRoutes.enabled,
+                  builder: (context, isLiveEnabled, _) => Switch(
+                    value: isLiveEnabled,
+                    onChanged: liveRoutes.setEnabled,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: _RefreshButtonFace(isLoading: isLoading),
+      ),
+    );
+  }
+}
+
+enum _RefreshMenuAction { refresh, toggleLiveBuses }
+
+class _RefreshButtonFace extends StatelessWidget {
+  final bool isLoading;
+
+  const _RefreshButtonFace({required this.isLoading});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Container(
+      width: 48,
+      height: 48,
+      alignment: Alignment.center,
+      child: isLoading
+          ? SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: colorScheme.onPrimaryContainer,
+              ),
+            )
+          : Icon(
+              Icons.refresh_rounded,
+              color: colorScheme.onPrimaryContainer,
+              size: 24,
+            ),
     );
   }
 }

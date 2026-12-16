@@ -257,5 +257,68 @@ void main() {
 
       expect(plan.itineraries!.first.emissionsPerPerson, isNull);
     });
+
+    group('stop desc', () {
+      Map<String, dynamic> planWith(Map<String, dynamic> stopBlock) {
+        Map<String, dynamic> place(String name) => {
+          'name': name,
+          'lat': -12.0,
+          'lon': -77.0,
+          ...stopBlock,
+        };
+        return {
+          'plan': {
+            'from': {'name': 'A', 'lat': -12.0, 'lon': -77.0},
+            'to': {'name': 'B', 'lat': -12.1, 'lon': -77.1},
+            'itineraries': [
+              {
+                'duration': 100,
+                'startTime': 1733241600000,
+                'endTime': 1733241700000,
+                'legs': [
+                  {
+                    'mode': 'BUS',
+                    'startTime': 1733241600000,
+                    'endTime': 1733241700000,
+                    'duration': 100,
+                    'distance': 500,
+                    'from': place('S1'),
+                    'to': place('S3'),
+                    'intermediatePlaces': [place('S2')],
+                  },
+                ],
+              },
+            ],
+          },
+        };
+      }
+
+      test('parsePlan fills stopDesc for from, to and intermediate places', () {
+        final plan = Otp28ResponseParser.parsePlan(
+          planWith({
+            'stop': {'gtfsId': 'x:1', 'code': 'C1', 'desc': 'Av. Larga'},
+          }),
+        );
+
+        final leg = plan.itineraries!.first.legs.first;
+        expect(leg.fromPlace!.stopDesc, 'Av. Larga');
+        expect(leg.toPlace!.stopDesc, 'Av. Larga');
+        expect(leg.intermediatePlaces!.first.stopDesc, 'Av. Larga');
+        expect(leg.fromPlace!.stopLongName, 'Av. Larga');
+      });
+
+      test('parsePlan leaves stopDesc null when desc is absent', () {
+        final plan = Otp28ResponseParser.parsePlan(
+          planWith({
+            'stop': {'gtfsId': 'x:1', 'code': 'C1'},
+          }),
+        );
+
+        final leg = plan.itineraries!.first.legs.first;
+        expect(leg.fromPlace!.stopDesc, isNull);
+        expect(leg.toPlace!.stopDesc, isNull);
+        expect(leg.intermediatePlaces!.first.stopDesc, isNull);
+      });
+    });
   });
 }

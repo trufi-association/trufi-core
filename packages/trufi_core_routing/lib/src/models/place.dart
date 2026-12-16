@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../utils/json_utils.dart';
+import 'stop_long_name.dart' as stop_name;
 import 'vertex_type.dart';
 
 /// A place in an itinerary (stop, station, etc.).
@@ -14,6 +15,7 @@ class Place {
     this.departureTime,
     this.stopId,
     this.stopCode,
+    this.stopDesc,
     this.platformCode,
     this.bikeRentalStationId,
   });
@@ -26,6 +28,7 @@ class Place {
   final DateTime? departureTime;
   final String? stopId;
   final String? stopCode;
+  final String? stopDesc;
   final String? platformCode;
   final String? bikeRentalStationId;
 
@@ -40,6 +43,7 @@ class Place {
       departureTime: json.getDateTime('departureTime'),
       stopId: json['stopId'] as String?,
       stopCode: json['stopCode'] as String?,
+      stopDesc: json['stopDesc'] as String?,
       platformCode: json['platformCode'] as String?,
       bikeRentalStationId: json['bikeRentalStationId'] as String?,
     );
@@ -56,6 +60,7 @@ class Place {
       'departureTime': departureTime?.millisecondsSinceEpoch,
       'stopId': stopId,
       'stopCode': stopCode,
+      'stopDesc': stopDesc,
       'platformCode': platformCode,
       'bikeRentalStationId': bikeRentalStationId,
     };
@@ -63,6 +68,10 @@ class Place {
 
   /// Returns the position as [LatLng].
   LatLng get latLng => LatLng(lat, lon);
+
+  /// Descriptive stop name, or null when the feed has none worth showing.
+  String? get stopLongName =>
+      stop_name.stopLongName(name: name, code: stopCode, desc: stopDesc);
 
   @override
   bool operator ==(Object other) =>

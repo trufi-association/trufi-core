@@ -310,12 +310,14 @@ class CachedStop {
   final String name;
   final double latitude;
   final double longitude;
+  final String? longName;
 
   const CachedStop({
     required this.id,
     required this.name,
     required this.latitude,
     required this.longitude,
+    this.longName,
   });
 
   factory CachedStop.fromJson(Map<String, dynamic> json) {
@@ -324,10 +326,17 @@ class CachedStop {
       name: json['name'] as String,
       latitude: (json['lat'] as num).toDouble(),
       longitude: (json['lng'] as num).toDouble(),
+      longName: json['longName'] as String?,
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {'id': id, 'name': name, 'lat': latitude, 'lng': longitude};
+    return {
+      'id': id,
+      'name': name,
+      'lat': latitude,
+      'lng': longitude,
+      if (longName != null) 'longName': longName,
+    };
   }
 }

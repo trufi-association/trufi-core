@@ -669,86 +669,143 @@ class _PlaceItem extends StatelessWidget {
     this.time,
   });
 
+  /// Height of the name line; the dot and the time are centred on it.
+  static const double _nameLineHeight = 32;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final name = place?.name ?? '';
+    final longName = place?.stopLongName;
 
-    return Row(
-      children: [
-        // Icon column (empty for places)
-        const SizedBox(width: 32),
-        // Timeline column - use Icon for destination, CustomPaint for others
-        SizedBox(
-          width: 20,
-          height: 32,
-          child: isDestination
-              ? Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Line above
-                    if (lineColorAbove != null)
-                      Positioned(
-                        top: 0,
-                        child: Container(
-                          width: 4,
-                          height: 10,
-                          color: lineColorAbove,
+    // IntrinsicHeight + stretch: a long stop name makes the row taller and
+    // the leg line below the dot grows with it (trufi-lima#27).
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Icon column (empty for places)
+          const SizedBox(width: 32),
+          // Timeline column - use Icon for destination, CustomPaint for others
+          SizedBox(
+            width: 20,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: _nameLineHeight,
+                  child: isDestination
+                      ? Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Line above
+                            if (lineColorAbove != null)
+                              Positioned(
+                                top: 0,
+                                child: Container(
+                                  width: 4,
+                                  height: 10,
+                                  color: lineColorAbove,
+                                ),
+                              ),
+                            // Pin icon
+                            Icon(Icons.location_on, size: 20, color: dotColor),
+                          ],
+                        )
+                      : CustomPaint(
+                          painter: _DotLinePainter(
+                            dotColor: dotColor,
+                            lineColorAbove: lineColorAbove,
+                            lineColorBelow: lineColorBelow,
+                            isOrigin: isOrigin,
+                            isDestination: false,
+                          ),
                         ),
+                ),
+                if (lineColorBelow != null)
+                  Expanded(
+                    child: Center(
+                      child: Container(width: 4, color: lineColorBelow),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Place name — long-press copies it (trufi-sanaa#9). A bare
+                // GestureDetector keeps the row's height and leaves taps alone.
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onLongPress: name.isEmpty
+                      ? null
+                      : () => copyToClipboard(
+                          context,
+                          name,
+                          confirmation: HomeScreenLocalizations.of(
+                            context,
+                          ).copiedToClipboard,
+                        ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: _nameLineHeight,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      heightFactor: 1,
+                      child: Text(
+                        name,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    // Pin icon
-                    Icon(Icons.location_on, size: 20, color: dotColor),
-                  ],
-                )
-              : CustomPaint(
-                  painter: _DotLinePainter(
-                    dotColor: dotColor,
-                    lineColorAbove: lineColorAbove,
-                    lineColorBelow: lineColorBelow,
-                    isOrigin: isOrigin,
-                    isDestination: false,
+                    ),
                   ),
                 ),
-        ),
-        const SizedBox(width: 12),
-        // Place name — long-press copies it (trufi-sanaa#9). A bare
-        // GestureDetector keeps the row's fixed height and leaves taps alone.
-        Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onLongPress: name.isEmpty
-                ? null
-                : () => copyToClipboard(
-                    context,
-                    name,
-                    confirmation: HomeScreenLocalizations.of(
-                      context,
-                    ).copiedToClipboard,
+                if (longName != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      longName,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-            child: Text(
-              name,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+              ],
+            ),
+          ),
+          // Time — hidden when the routing time is overridden, since
+          // the value would be from a synthetic "midday" plan.
+          if (time != null &&
+              context.watch<AppConfiguration?>()?.routingTimeOverride == null)
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: _nameLineHeight),
+                child: Center(
+                  heightFactor: 1,
+                  child: Text(
+                    formatClockTime(context, time!),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
-          ),
-        ),
-        // Time — hidden when the routing time is overridden, since
-        // the value would be from a synthetic "midday" plan.
-        if (time != null &&
-            context.watch<AppConfiguration?>()?.routingTimeOverride == null)
-          Text(
-            formatClockTime(context, time!),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        const SizedBox(width: 8),
-      ],
+          const SizedBox(width: 8),
+        ],
+      ),
     );
   }
 }

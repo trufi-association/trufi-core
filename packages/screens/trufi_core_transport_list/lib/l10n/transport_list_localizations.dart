@@ -522,6 +522,30 @@ abstract class TransportListLocalizations {
   /// In en, this message translates to:
   /// **'Line details'**
   String get nearbyOpenDetails;
+
+  /// Menu entry of the routes list refresh button that reloads the list
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh routes'**
+  String get refreshRoutes;
+
+  /// Menu entry of the routes list refresh button with the switch that shows which routes have buses reporting
+  ///
+  /// In en, this message translates to:
+  /// **'Live buses'**
+  String get liveBusesTitle;
+
+  /// Green chip next to the route count while the live buses switch is on
+  ///
+  /// In en, this message translates to:
+  /// **'Live'**
+  String get liveChip;
+
+  /// Small green badge on a route card whose route has buses reporting now
+  ///
+  /// In en, this message translates to:
+  /// **'live'**
+  String get liveBadge;
 }
 
 class _TransportListLocalizationsDelegate

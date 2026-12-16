@@ -31,6 +31,17 @@ List<VehiclePosition> liveVehiclesForTrip(
   Itinerary? itinerary,
 ) => _vehiclesOfTripRoutes(vehicles, itinerary, _canBoard);
 
+/// Like [liveVehiclesForTrip], but returns no vehicle when there is no
+/// [itinerary] or it has no transit leg with a route id: a walk-only trip
+/// shows no bus instead of the whole fleet (trufi-lima#29).
+List<VehiclePosition> liveVehiclesForTripOnly(
+  List<VehiclePosition> vehicles,
+  Itinerary? itinerary,
+) {
+  if (_legsByRoute(itinerary).isEmpty) return const [];
+  return liveVehiclesForTrip(vehicles, itinerary);
+}
+
 /// Vehicles to draw while the rider rides [itinerary] (navigation): those on
 /// a route the trip uses, wherever they are.
 ///
@@ -49,14 +60,7 @@ List<VehiclePosition> _vehiclesOfTripRoutes(
   Itinerary? itinerary,
   bool Function(VehiclePosition vehicle, Leg leg) keep,
 ) {
-  final legsByRoute = <String, List<Leg>>{};
-  for (final leg in itinerary?.legs ?? const <Leg>[]) {
-    if (!leg.transitLeg) continue;
-    final id = leg.route?.gtfsId;
-    if (id != null && id.isNotEmpty) {
-      legsByRoute.putIfAbsent(stripGtfsFeedPrefix(id), () => []).add(leg);
-    }
-  }
+  final legsByRoute = _legsByRoute(itinerary);
   if (legsByRoute.isEmpty) return vehicles;
 
   // Feed-agnostic matching: itinerary legs may come from a bundled-GTFS
@@ -69,6 +73,18 @@ List<VehiclePosition> _vehiclesOfTripRoutes(
         return legs != null && legs.any((leg) => keep(v, leg));
       })
       .toList(growable: false);
+}
+
+Map<String, List<Leg>> _legsByRoute(Itinerary? itinerary) {
+  final legsByRoute = <String, List<Leg>>{};
+  for (final leg in itinerary?.legs ?? const <Leg>[]) {
+    if (!leg.transitLeg) continue;
+    final id = leg.route?.gtfsId;
+    if (id != null && id.isNotEmpty) {
+      legsByRoute.putIfAbsent(stripGtfsFeedPrefix(id), () => []).add(leg);
+    }
+  }
+  return legsByRoute;
 }
 
 bool _sameDirection(VehiclePosition vehicle, Leg leg) {

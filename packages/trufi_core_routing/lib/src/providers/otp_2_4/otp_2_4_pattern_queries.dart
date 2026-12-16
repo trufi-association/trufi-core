@@ -48,6 +48,8 @@ query pattern($id: String!) {
       name
       lat
       lon
+      code
+      desc
     }
   }
 }

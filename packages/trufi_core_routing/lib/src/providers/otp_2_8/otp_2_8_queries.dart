@@ -90,6 +90,7 @@ query plan(
             lat
             lon
             code
+            desc
             platformCode
             zoneId
           }
@@ -112,6 +113,7 @@ query plan(
             lat
             lon
             code
+            desc
             platformCode
             zoneId
           }
@@ -161,6 +163,7 @@ query plan(
             gtfsId
             name
             code
+            desc
             platformCode
           }
         }
