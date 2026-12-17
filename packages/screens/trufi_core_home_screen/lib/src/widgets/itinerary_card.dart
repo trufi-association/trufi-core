@@ -375,6 +375,7 @@ class _LegChip extends StatelessWidget {
             RouteSegmentSpec(
               label: route.shortName ?? '',
               color: _routeOwnColor(route, leg.transportMode),
+              textColor: _routeOwnTextColor(route),
               icon: i == 0 ? _getModeIcon(leg.transportMode) : null,
               dimmed: (route.shortName ?? '') != leg.displayName,
               // Unnamed feeds can't tell the ridden option apart ('' == ''
@@ -388,7 +389,7 @@ class _LegChip extends StatelessWidget {
     }
 
     final color = _getRouteColor(leg);
-    final textColor = SegmentedRouteChip.bestContrastOn(color);
+    final textColor = SegmentedRouteChip.inkOn(color, leg.routeTextColor);
     final routeName = leg.shortName ?? leg.route?.shortName ?? '';
     final realtime = context.watch<RealtimeVehiclesProvider?>();
 
@@ -437,6 +438,17 @@ class _LegChip extends StatelessWidget {
         : null;
     if (parsed != null) return Color(parsed);
     return _getModeColor(mode);
+  }
+
+  // Slot options keep their raw feed colour (no palette substitution), so
+  // the feed's text colour only pairs with a real, non-white feed fill.
+  Color? _routeOwnTextColor(routing.Route route) {
+    final colorStr = route.color ?? '';
+    if (parseGtfsColor(colorStr) == null ||
+        colorStr.toUpperCase() == 'FFFFFF') {
+      return null;
+    }
+    return parseGtfsColor(route.textColor);
   }
 
   Color _getRouteColor(routing.Leg leg) {

@@ -60,14 +60,42 @@ void main() {
     expect(snapshot.transitLegs.last.colorHex, 'E91E63');
     expect(
       snapshot.transitLegs.map((l) => l.textColorHex),
-      [isNull, isNull],
-      reason: 'route_text_color is never persisted: the card computes the '
-          'contrast on the (possibly palette) background like the legs do',
+      ['FFFFFF', isNull],
+      reason:
+          'the feed text colour is kept with the feed fill and dropped '
+          'with the palette fill (#1078)',
     );
     expect(snapshot.transitLegs.map((l) => l.mode), ['BUS', 'BUS']);
     expect(snapshot.distanceMeters, trip.distance);
     expect(snapshot.distanceMeters, 5400);
     expect(snapshot.durationSeconds, 1800);
+  });
+
+  test('keeps the feed text colour of a feed fill (#1078)', () {
+    final snapshot = savedRouteSnapshotFromItinerary(
+      itinerary([bus('1180', 'F42302', textColor: '000000')]),
+    );
+
+    expect(snapshot.transitLegs.single.colorHex, 'F42302');
+    expect(snapshot.transitLegs.single.textColorHex, '000000');
+  });
+
+  test('a feed fill without text colour saves no text colour', () {
+    final snapshot = savedRouteSnapshotFromItinerary(
+      itinerary([bus('7', '7E57C2')]),
+    );
+
+    expect(snapshot.transitLegs.single.textColorHex, isNull);
+  });
+
+  test('a white feed fill is replaced by the palette and its text colour '
+      'is not saved (#1078)', () {
+    final snapshot = savedRouteSnapshotFromItinerary(
+      itinerary([bus('9', 'FFFFFF', textColor: '000000')]),
+    );
+
+    expect(snapshot.transitLegs.single.colorHex, '7E57C2');
+    expect(snapshot.transitLegs.single.textColorHex, isNull);
   });
 
   test('a walk-only itinerary has no transit legs', () {
