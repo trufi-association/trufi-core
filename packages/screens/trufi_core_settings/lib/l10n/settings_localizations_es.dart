@@ -67,7 +67,7 @@ class SettingsLocalizationsEs extends SettingsLocalizations {
   String get privacyConsentDecline => 'No, gracias';
 
   @override
-  String get settingsTitle => 'Configuración';
+  String get settingsTitle => 'Ajustes';
 
   @override
   String get settingsLanguage => 'Idioma';

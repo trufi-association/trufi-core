@@ -20,7 +20,11 @@ class FeedbackConfig {
 class FeedbackTrufiScreen extends TrufiScreen {
   final FeedbackConfig config;
 
-  FeedbackTrufiScreen({required this.config});
+  /// When false the screen stays routable at [path] but has no drawer entry,
+  /// for apps that reach feedback from elsewhere (the About screen).
+  final bool showInMenu;
+
+  FeedbackTrufiScreen({required this.config, this.showInMenu = true});
 
   @override
   String get id => 'feedback';
@@ -38,8 +42,9 @@ class FeedbackTrufiScreen extends TrufiScreen {
   ];
 
   @override
-  ScreenMenuItem? get menuItem =>
-      const ScreenMenuItem(icon: Icons.feedback_outlined, order: 800);
+  ScreenMenuItem? get menuItem => showInMenu
+      ? const ScreenMenuItem(icon: Icons.feedback_outlined, order: 800)
+      : null;
 
   @override
   bool get hasOwnAppBar => true;

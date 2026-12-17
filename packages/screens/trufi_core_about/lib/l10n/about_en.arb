@@ -46,9 +46,21 @@
   "@aboutSendFeedback": {
     "description": "Subtitle for the contact email link"
   },
+  "aboutSupportSendFeedback": "Send feedback",
+  "@aboutSupportSendFeedback": {
+    "description": "Button label in the support section that opens the feedback form"
+  },
+  "aboutSupportTitle": "Contact us",
+  "@aboutSupportTitle": {
+    "description": "Title for the support section"
+  },
   "menuAbout": "About us",
   "@menuAbout": {
     "description": "Menu item that shows the about page"
+  },
+  "menuSupport": "Support",
+  "@menuSupport": {
+    "description": "Title of the about page when the support section is enabled"
   },
   "tagline": "Public transportation in {city}",
   "@tagline": {

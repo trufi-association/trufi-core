@@ -21,6 +21,8 @@ dependencies:
   intl: ^0.20.2
 
 dev_dependencies:
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^6.0.0
 
 # For information on the generic Dart part of this file, see the
