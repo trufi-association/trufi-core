@@ -142,6 +142,16 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
 
   static const int _maxConcurrentImageLoads = 5;
 
+  static const List<Duration> _failedSyncRetryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
+
+  // Consecutive retries after a failed sync; reset by a sync that completes.
+  int _failedSyncRetries = 0;
+  Timer? _failedSyncRetryTimer;
+
   // ──────────────────────────────────────────────
   // Lifecycle
   // ──────────────────────────────────────────────
@@ -181,6 +191,7 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
 
   @override
   void dispose() {
+    _failedSyncRetryTimer?.cancel();
     widget.controller?.detach(this);
     super.dispose();
   }
@@ -349,6 +360,17 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
       final visibleLayers =
           widget.layers.where((l) => l.visible).toList(growable: false);
       await _syncLayers(visibleLayers);
+      _failedSyncRetries = 0;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'trufi_core_maps',
+          context: ErrorDescription('while syncing the map layers'),
+        ),
+      );
+      _scheduleFailedSyncRetry();
     } finally {
       _syncInProgress = false;
       if (_syncPending && mounted) {
@@ -356,6 +378,17 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
         _runSync();
       }
     }
+  }
+
+  /// Retries with growing delays, at most [_failedSyncRetryDelays] times in a
+  /// row. Nothing was recorded for the failed sends, so the layer is resent.
+  void _scheduleFailedSyncRetry() {
+    if (!mounted || _failedSyncRetries >= _failedSyncRetryDelays.length) return;
+    final delay = _failedSyncRetryDelays[_failedSyncRetries++];
+    _failedSyncRetryTimer?.cancel();
+    _failedSyncRetryTimer = Timer(delay, () {
+      if (mounted) _scheduleSync();
+    });
   }
 
   Future<void> _syncLayers(List<TrufiLayer> visibleLayers) async {

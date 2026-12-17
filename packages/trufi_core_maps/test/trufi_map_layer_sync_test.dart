@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart' as latlng;
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -56,8 +57,22 @@ class _FakePlatform extends MapLibrePlatform {
     await gate?.future;
   }
 
+  /// Every `addImage` call, failed or not.
+  int addImageAttempts = 0;
+
+  /// The next this many `addImage` calls throw STYLE_NOT_READY.
+  int addImageFailuresLeft = 0;
+
+  /// Every `addImage` call throws STYLE_NOT_READY.
+  bool addImageAlwaysFails = false;
+
   @override
   Future<void> addImage(String name, Uint8List bytes, [bool sdf = false]) async {
+    addImageAttempts++;
+    if (addImageAlwaysFails || addImageFailuresLeft > 0) {
+      if (addImageFailuresLeft > 0) addImageFailuresLeft--;
+      throw PlatformException(code: 'STYLE_NOT_READY');
+    }
     addedImages.add(name);
   }
 
@@ -482,6 +497,94 @@ void main() {
           expect(h.platform.sentCount('x') - before, 1);
         });
       }
+    });
+  });
+
+  group('TrufiMap retries a sync that failed', () {
+    /// Replaces `FlutterError.onError` with a collector for the test.
+    List<FlutterErrorDetails> captureReportedErrors() {
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = previous);
+      return reported;
+    }
+
+    Future<void> pumpSeconds(WidgetTester tester, int seconds) async {
+      for (var i = 0; i < seconds; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    testWidgets('addImage throws on its first call: the error is reported, '
+        'the image is not marked loaded and the next sync adds it again and '
+        'sends the layer', (tester) async {
+      final reported = captureReportedErrors();
+      final h = _Harness(tester);
+      h.platform.addImageFailuresLeft = 1;
+
+      await tester.pumpWidget(h._build([_stops(count: 3)]));
+      await tester.pump();
+      h.platform.onMapStyleLoadedPlatform(null);
+      await tester.pumpAndSettle();
+
+      expect(reported, hasLength(1));
+      expect(reported.single.library, 'trufi_core_maps');
+      expect(reported.single.exception, isA<PlatformException>());
+      expect(h.platform.addedImages, isEmpty);
+      expect(h.platform.sentCount('stops'), 0);
+
+      await pumpSeconds(tester, 2);
+      await tester.pumpAndSettle();
+
+      expect(h.platform.addedImages, contains('stop'));
+      expect(h.platform.sentCount('stops'), greaterThanOrEqualTo(1));
+    });
+
+    testWidgets('a sync that keeps failing retries at most 3 times, then '
+        'stops', (tester) async {
+      final reported = captureReportedErrors();
+      final h = _Harness(tester);
+      h.platform.addImageAlwaysFails = true;
+      await tester.pumpWidget(h._build([_stops(count: 3)]));
+      await tester.pump();
+      h.platform.onMapStyleLoadedPlatform(null);
+      await tester.pumpAndSettle();
+
+      await pumpSeconds(tester, 30);
+
+      // t=0 first sync; t=1 s the onStyleLoaded retry and the 1 s failure
+      // retry (the second runs right after the first as the pending sync);
+      // t=5 s the last failure retry. After 3 retries nothing is armed.
+      expect(h.platform.addImageAttempts, 4);
+      expect(reported, hasLength(4));
+      expect(h.platform.sentCount('stops'), 0);
+    });
+
+    testWidgets('after a failed sync the retry counter resets: a later '
+        'successful sync clears it', (tester) async {
+      final reported = captureReportedErrors();
+      final h = _Harness(tester);
+      h.platform.addImageFailuresLeft = 3;
+      await tester.pumpWidget(h._build([_stops(count: 3)]));
+      await tester.pump();
+      h.platform.onMapStyleLoadedPlatform(null);
+      await tester.pumpAndSettle();
+      await pumpSeconds(tester, 30);
+      expect(reported, hasLength(3));
+      expect(h.platform.addedImages, ['stop'], reason: 'the 4th attempt wins');
+
+      h.platform.addImageAlwaysFails = true;
+      final attemptsBefore = h.platform.addImageAttempts;
+      h.platform.onMapStyleLoadedPlatform(null); // empty style: images reset
+      await tester.pumpAndSettle();
+      await pumpSeconds(tester, 30);
+
+      expect(
+        h.platform.addImageAttempts - attemptsBefore,
+        4,
+        reason: 'a full new retry budget, not the 3 already spent',
+      );
     });
   });
 }
