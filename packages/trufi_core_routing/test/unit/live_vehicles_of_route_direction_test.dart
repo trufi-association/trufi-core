@@ -44,7 +44,7 @@ void main() {
     expect([...ida, ...regreso]..sort(), ['ida1', 'ida2', 'regreso1']);
   });
 
-  test('drops a vehicle of the other direction, fresh and of the route', () {
+  test('drops a vehicle of the other direction of the same route', () {
     expect(ids(of(1)), isNot(contains('ida1')));
   });
 

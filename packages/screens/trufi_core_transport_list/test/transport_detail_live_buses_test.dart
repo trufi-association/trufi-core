@@ -367,33 +367,36 @@ void main() {
       await _leaveDetail(tester);
     });
 
-    testWidgets('a new detail of the other direction polls with its own '
-        'direction, not the previous one', (tester) async {
-      final engine = _FakeMapEngine();
-      final mapManager = _mapManager(engine);
-      final routingManager = _routingManager(_FakeLink(_busyFleet));
-      Widget app(String code, int direction) => KeyedSubtree(
-        key: ValueKey(code),
-        child: _detailApp(
-          mapManager,
-          routingManager,
-          liveBuses: true,
-          routeCode: code,
-          directionId: direction,
-        ),
-      );
-      await tester.pumpWidget(app(_routeCode, 0));
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 10));
-      expect(_busIds(engine), ['vehicle-a']);
+    testWidgets(
+      'a new detail of the other direction draws its own '
+      'direction, not the previous one (the restart in didUpdateWidget is defensive: the route loads once)',
+      (tester) async {
+        final engine = _FakeMapEngine();
+        final mapManager = _mapManager(engine);
+        final routingManager = _routingManager(_FakeLink(_busyFleet));
+        Widget app(String code, int direction) => KeyedSubtree(
+          key: ValueKey(code),
+          child: _detailApp(
+            mapManager,
+            routingManager,
+            liveBuses: true,
+            routeCode: code,
+            directionId: direction,
+          ),
+        );
+        await tester.pumpWidget(app(_routeCode, 0));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(_busIds(engine), ['vehicle-a']);
 
-      await tester.pumpWidget(app(_routeCodeBack, 1));
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 10));
+        await tester.pumpWidget(app(_routeCodeBack, 1));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 10));
 
-      expect(_busIds(engine), ['vehicle-b']);
-      await _leaveDetail(tester);
-    });
+        expect(_busIds(engine), ['vehicle-b']);
+        await _leaveDetail(tester);
+      },
+    );
 
     testWidgets('keeps polling every interval and stops once the detail is '
         'left', (tester) async {
