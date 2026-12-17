@@ -14,6 +14,8 @@ import 'package:trufi_core_interfaces/trufi_core_interfaces.dart'
 import 'package:trufi_core_maps/trufi_core_maps.dart';
 import 'package:trufi_core_poi_layers/trufi_core_poi_layers.dart';
 import 'package:trufi_core_routing/trufi_core_routing.dart' as routing;
+import 'package:trufi_core_routing_ui/trufi_core_routing_ui.dart'
+    show parseGtfsColor;
 import 'package:trufi_core_saved_places/trufi_core_saved_places.dart';
 import 'package:trufi_core_search_locations/trufi_core_search_locations.dart';
 import 'package:trufi_core_utils/trufi_core_utils.dart';
@@ -1039,6 +1041,7 @@ class _HomeScreenState extends State<HomeScreen>
               color: color,
               routeName: routeName,
               icon: modeIcon,
+              textColor: parseGtfsColor(leg.routeTextColor),
             ),
             size: const Size(90, 28),
             layerLevel: 2,
@@ -3025,18 +3028,20 @@ class _TransitRouteLabel extends StatelessWidget {
   final Color color;
   final String routeName;
   final IconData icon;
+  final Color? textColor;
 
   const _TransitRouteLabel({
     required this.color,
     required this.routeName,
     required this.icon,
+    this.textColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    final onColor = color.computeLuminance() > 0.5
-        ? Colors.black
-        : Colors.white;
+    final onColor =
+        textColor ??
+        (color.computeLuminance() > 0.5 ? Colors.black : Colors.white);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

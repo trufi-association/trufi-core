@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:trufi_core_routing_ui/trufi_core_routing_ui.dart'
-    show routeBadgeForeground;
+    show parseGtfsColor, routeBadgeForeground;
 
 /// One segment of a [SegmentedRouteChip].
 class RouteSegmentSpec {
@@ -16,6 +16,7 @@ class RouteSegmentSpec {
     this.onTap,
     this.key,
     this.selected = false,
+    this.textColor,
   });
 
   final String label;
@@ -37,6 +38,9 @@ class RouteSegmentSpec {
   final VoidCallback? onTap;
   final Key? key;
   final bool selected;
+
+  /// The feed's route_text_color; null falls back to the contrast rule.
+  final Color? textColor;
 }
 
 /// A single chip whose segments meet on thin slanted "/" seams — the
@@ -87,6 +91,10 @@ class SegmentedRouteChip extends StatelessWidget {
   /// ecosystem shares it; this alias keeps the chip's callers working.
   static Color bestContrastOn(Color fill) => routeBadgeForeground(fill);
 
+  /// The feed's route_text_color when it parses, else the contrast rule.
+  static Color inkOn(Color fill, String? feedTextColorHex) =>
+      parseGtfsColor(feedTextColorHex) ?? bestContrastOn(fill);
+
   @override
   Widget build(BuildContext context) {
     final backdrop =
@@ -121,7 +129,7 @@ class SegmentedRouteChip extends StatelessWidget {
     final fill = segment.dimmed
         ? Color.alphaBlend(segment.color.withValues(alpha: 0.82), backdrop)
         : segment.color;
-    final textColor = bestContrastOn(fill);
+    final textColor = segment.textColor ?? bestContrastOn(fill);
 
     return ClipPath(
       clipper: _SlantEdgeClipper(

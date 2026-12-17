@@ -68,6 +68,9 @@ class Route {
   }
 
   /// Creates a copy of this route with the given fields replaced.
+  ///
+  /// When [clearTextColor] is true the copy has no [textColor], whatever
+  /// [textColor] says, because null cannot otherwise be passed to clear it.
   Route copyWith({
     String? id,
     String? gtfsId,
@@ -80,6 +83,7 @@ class Route {
     String? url,
     String? color,
     String? textColor,
+    bool clearTextColor = false,
   }) {
     return Route(
       id: id ?? this.id,
@@ -92,7 +96,7 @@ class Route {
       desc: desc ?? this.desc,
       url: url ?? this.url,
       color: color ?? this.color,
-      textColor: textColor ?? this.textColor,
+      textColor: clearTextColor ? null : textColor ?? this.textColor,
     );
   }
 

@@ -84,13 +84,15 @@ class Itinerary extends Equatable {
       final color = leg.route?.color;
       final hasColor =
           color != null && color.isNotEmpty && color.toUpperCase() != 'FFFFFF';
+      // The feed's text colour belongs to the feed's fill, not to the palette
+      // colour that replaces it, so it is dropped together with the fill.
       if (leg.transitLeg && !hasColor) {
         final defaultColor =
             _defaultTransitColors[transitIndex % _defaultTransitColors.length];
         transitIndex++;
         return leg.copyWith(
           route:
-              leg.route?.copyWith(color: defaultColor) ??
+              leg.route?.copyWith(color: defaultColor, clearTextColor: true) ??
               Route(color: defaultColor, shortName: leg.shortName),
         );
       }

@@ -240,6 +240,10 @@ class Leg extends Equatable {
   /// Returns the route color (should be set by Itinerary._assignDefaultColors).
   String get routeColor => route?.color ?? '';
 
+  /// The feed's route_text_color; empty when absent or when the fill is a
+  /// palette colour.
+  String get routeTextColor => route?.textColor ?? '';
+
   /// Returns the display name for the route.
   String get displayName => route?.shortName ?? shortName ?? '';
 

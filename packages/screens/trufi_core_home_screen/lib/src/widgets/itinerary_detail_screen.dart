@@ -234,6 +234,13 @@ class ItineraryDetailContent extends StatelessWidget {
                               colorScheme,
                             )
                           : colorScheme.primary),
+                textColor: parseGtfsColor(
+                  variantSlot != null
+                      ? transitLegs(option)[variantSlot].routeTextColor
+                      : (referenceLegs.isNotEmpty
+                            ? referenceLegs.first.routeTextColor
+                            : null),
+                ),
                 selected: option == itinerary,
                 dimmed: option != itinerary,
                 onTap: option == itinerary
@@ -292,7 +299,7 @@ class ItineraryDetailContent extends StatelessWidget {
     required bool withIcon,
   }) {
     final color = _routeColor(leg.routeColor, colorScheme);
-    final textColor = SegmentedRouteChip.bestContrastOn(color);
+    final textColor = SegmentedRouteChip.inkOn(color, leg.routeTextColor);
     final name = leg.displayName;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -1041,7 +1048,10 @@ class _LegItemState extends State<_LegItem> {
         ? leg.headsign
         : null;
 
-    final badgeTextColor = SegmentedRouteChip.bestContrastOn(widget.lineColor);
+    final badgeTextColor = SegmentedRouteChip.inkOn(
+      widget.lineColor,
+      leg.routeTextColor,
+    );
 
     // The whole identity (badge + name + variant + chevron) is a
     // single tap target that opens the route detail screen. The
