@@ -1050,7 +1050,7 @@ class _LegItemState extends State<_LegItem> {
 
     final badgeTextColor = SegmentedRouteChip.inkOn(
       widget.lineColor,
-      widget.leg.routeTextColor,
+      leg.routeTextColor,
     );
 
     // The whole identity (badge + name + variant + chevron) is a

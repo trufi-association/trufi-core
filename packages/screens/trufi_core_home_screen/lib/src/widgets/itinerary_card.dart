@@ -440,16 +440,10 @@ class _LegChip extends StatelessWidget {
     return _getModeColor(mode);
   }
 
-  // Slot options keep their raw feed colour (no palette substitution), so
-  // the feed's text colour only pairs with a real, non-white feed fill.
-  Color? _routeOwnTextColor(routing.Route route) {
-    final colorStr = route.color ?? '';
-    if (parseGtfsColor(colorStr) == null ||
-        colorStr.toUpperCase() == 'FFFFFF') {
-      return null;
-    }
-    return parseGtfsColor(route.textColor);
-  }
+  // Slot routes come from Itinerary legs, which already replaced an unusable
+  // fill by a palette colour and dropped its feed text colour.
+  Color? _routeOwnTextColor(routing.Route route) =>
+      parseGtfsColor(route.textColor);
 
   Color _getRouteColor(routing.Leg leg) {
     final colorStr = leg.routeColor;

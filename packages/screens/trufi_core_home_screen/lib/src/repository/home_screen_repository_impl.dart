@@ -15,8 +15,11 @@ import 'home_screen_repository.dart';
 class HomeScreenRepositoryImpl implements HomeScreenRepository {
   static const String _fromPlaceKey = 'trufi_home_from_place';
   static const String _toPlaceKey = 'trufi_home_to_place';
-  static const String _planKey = 'trufi_home_plan';
-  static const String _selectedItineraryKey = 'trufi_home_selected_itinerary';
+  // #1078: _v2 because older entries keep the feed text colour next to a
+  // palette fill.
+  static const String _planKey = 'trufi_home_plan_v2';
+  static const String _selectedItineraryKey =
+      'trufi_home_selected_itinerary_v2';
 
   final StorageService _storage;
   bool _isInitialized = false;

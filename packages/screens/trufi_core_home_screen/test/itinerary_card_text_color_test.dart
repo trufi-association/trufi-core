@@ -13,6 +13,7 @@ import 'package:trufi_core_saved_places/trufi_core_saved_places.dart';
 // sends no text colour or the palette replaced the fill.
 
 const _black = Color(0xFF000000);
+const _red = Color(0xFFFF0000);
 const _paletteFirst = Color(0xFF7E57C2);
 
 routing.Leg _bus(String name, String? color, {String? textColor}) =>
@@ -41,10 +42,19 @@ routing.Itinerary _trip(routing.Leg leg) => routing.Itinerary(
   walkDistance: 0,
 );
 
+routing.Itinerary _trip2(routing.Leg a, routing.Leg b) => routing.Itinerary(
+  legs: [a, b],
+  startTime: DateTime(2026, 12, 17, 8),
+  endTime: DateTime(2026, 12, 17, 9),
+  walkTime: Duration.zero,
+  duration: const Duration(hours: 1),
+  walkDistance: 0,
+);
+
 final _feedBlack = _trip(_bus('1180', 'F42302', textColor: '000000'));
 final _feedNoText = _trip(_bus('7', '7E57C2'));
-final _emptyFill = _trip(_bus('9', '', textColor: '000000'));
-final _whiteFill = _trip(_bus('10', 'FFFFFF', textColor: '000000'));
+final _emptyFill = _trip(_bus('9', '', textColor: 'FF0000'));
+final _whiteFill = _trip(_bus('10', 'FFFFFF', textColor: 'FF0000'));
 
 Widget _host(Widget child) => Provider<AppConfiguration?>.value(
   value: AppConfiguration(appName: 'Test', screens: const []),
@@ -113,7 +123,7 @@ void main() {
             _labelColor(tester, label),
             routeBadgeForeground(_paletteFirst),
           );
-          expect(_labelColor(tester, label), isNot(_black));
+          expect(_labelColor(tester, label), isNot(_red));
         },
       );
     }
@@ -128,17 +138,8 @@ void main() {
             onTap: () {},
             slotRoutes: [
               [
-                routing.Route(
-                  shortName: '1180',
-                  color: 'F42302',
-                  textColor: '000000',
-                ),
-                routing.Route(shortName: '1181', color: '1A237E'),
-                routing.Route(
-                  shortName: '1182',
-                  color: 'FFFFFF',
-                  textColor: '000000',
-                ),
+                for (final trip in [_feedBlack, _feedNoText, _whiteFill])
+                  trip.legs.first.route!,
               ],
             ],
           ),
@@ -146,11 +147,12 @@ void main() {
       );
 
       expect(_labelColor(tester, '1180'), _black);
-      expect(_labelColor(tester, '1181'), Colors.white);
+      expect(_labelColor(tester, '7'), Colors.white);
       expect(
-        _labelColor(tester, '1182'),
-        isNot(_black),
-        reason: 'white means no feed colour: its text colour is not used',
+        _labelColor(tester, '10'),
+        isNot(_red),
+        reason:
+            'the palette replaced the fill: the feed text colour is dropped',
       );
     });
   });
@@ -181,6 +183,34 @@ void main() {
       await pumpDetail(tester, _whiteFill);
 
       expect(_labelColor(tester, '10'), routeBadgeForeground(_paletteFirst));
+    });
+  });
+
+  group('detail alternatives switcher (ItineraryDetailContent)', () {
+    final common = _bus('5', 'F42302', textColor: '000000');
+    final first = _trip2(common, _bus('1180', '2E7D32', textColor: '000000'));
+    final second = _trip2(common, _bus('1181', 'FFEB3B', textColor: '000000'));
+
+    Finder switcher() => find.byWidgetPredicate(
+      (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+    );
+
+    testWidgets('pill and common chip wear the feed text colour', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          ItineraryDetailContent(
+            itinerary: first,
+            alternatives: [first, second],
+            onSelectAlternative: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(_labelColor(tester, '1180', within: switcher()), _black);
+      expect(_labelColor(tester, '5', within: switcher()), _black);
     });
   });
 
