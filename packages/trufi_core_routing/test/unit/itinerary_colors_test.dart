@@ -54,4 +54,47 @@ void main() {
       expect(it.legs.first.route?.color, 'AB1234');
     });
   });
+
+  group('Itinerary route text color (#1078)', () {
+    test('a feed color keeps its feed text color', () {
+      final it = _itinerary([
+        _transitLeg(route: const Route(color: 'FFD600', textColor: '000000')),
+      ]);
+      expect(it.legs.first.routeColor, 'FFD600');
+      expect(it.legs.first.routeTextColor, '000000');
+    });
+
+    test('a feed color without text color has an empty routeTextColor', () {
+      final it = _itinerary([_transitLeg(route: const Route(color: 'AB1234'))]);
+      expect(it.legs.first.routeTextColor, isEmpty);
+    });
+
+    test('an empty color with text color gets a palette color and no text', () {
+      final it = _itinerary([
+        _transitLeg(route: const Route(color: '', textColor: '000000')),
+      ]);
+      expect(it.legs.first.routeColor, isNotEmpty);
+      expect(it.legs.first.routeTextColor, isEmpty);
+    });
+
+    test('FFFFFF with text color gets a palette color and no text', () {
+      final it = _itinerary([
+        _transitLeg(route: const Route(color: 'FFFFFF', textColor: '000000')),
+      ]);
+      expect(it.legs.first.routeColor.toUpperCase(), isNot('FFFFFF'));
+      expect(it.legs.first.routeTextColor, isEmpty);
+    });
+
+    test('rebuilding an itinerary from its legs is idempotent', () {
+      final first = _itinerary([
+        _transitLeg(route: const Route(color: 'FFD600', textColor: '000000')),
+        _transitLeg(route: const Route(color: 'FFFFFF', textColor: '000000')),
+      ]);
+      final second = _itinerary(first.legs);
+      for (var i = 0; i < first.legs.length; i++) {
+        expect(second.legs[i].routeColor, first.legs[i].routeColor);
+        expect(second.legs[i].routeTextColor, first.legs[i].routeTextColor);
+      }
+    });
+  });
 }
