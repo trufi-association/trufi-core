@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -38,10 +39,22 @@ abstract class ImageTool {
     );
   }
 
+  static const Duration _settleInterval = Duration(milliseconds: 16);
+
+  /// Rasterizes [widget] at [size] and [devicePixelRatio] into PNG bytes.
+  ///
+  /// The widget is mounted in a separate render tree and re-rendered every
+  /// settle interval while it schedules rebuilds, so children that load
+  /// asynchronously (for example `SvgPicture`) are captured once they paint.
+  /// The returned image always has at least one non-transparent pixel.
+  ///
+  /// Throws a [TimeoutException] if the widget is still fully transparent
+  /// after [timeout].
   static Future<Uint8List> widgetToPng(
     Widget widget, {
     double devicePixelRatio = 1.0,
     required Size size,
+    Duration timeout = const Duration(seconds: 5),
   }) async {
     final repaintBoundary = RenderRepaintBoundary();
 
@@ -57,8 +70,12 @@ abstract class ImageTool {
       ),
     );
 
+    var isBuildPending = false;
     final pipelineOwner = PipelineOwner();
-    final buildOwner = BuildOwner(focusManager: FocusManager());
+    final buildOwner = BuildOwner(
+      focusManager: FocusManager(),
+      onBuildScheduled: () => isBuildPending = true,
+    );
 
     pipelineOwner.rootNode = renderView;
     renderView.prepareInitialFrame();
@@ -82,16 +99,53 @@ abstract class ImageTool {
       child: renderWidget,
     ).attachToRenderTree(buildOwner);
 
-    buildOwner.buildScope(renderElement);
-    buildOwner.finalizeTree();
+    void renderFrame() {
+      isBuildPending = false;
+      buildOwner.buildScope(renderElement);
+      buildOwner.finalizeTree();
 
-    pipelineOwner.flushLayout();
-    pipelineOwner.flushCompositingBits();
-    pipelineOwner.flushPaint();
+      pipelineOwner.flushLayout();
+      pipelineOwner.flushCompositingBits();
+      pipelineOwner.flushPaint();
+    }
 
-    final image = await repaintBoundary.toImage(pixelRatio: devicePixelRatio);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    renderFrame();
 
-    return byteData!.buffer.asUint8List();
+    final maxSettleIntervals =
+        (timeout.inMicroseconds / _settleInterval.inMicroseconds).ceil();
+    for (var interval = 0; interval < maxSettleIntervals; interval++) {
+      await Future<void>.delayed(_settleInterval);
+      if (isBuildPending) {
+        renderFrame();
+        continue;
+      }
+
+      final image = await repaintBoundary.toImage(pixelRatio: devicePixelRatio);
+      try {
+        if (await _hasVisiblePixels(image)) {
+          final byteData = await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          return byteData!.buffer.asUint8List();
+        }
+      } finally {
+        image.dispose();
+      }
+    }
+
+    throw TimeoutException(
+      'ImageTool.widgetToPng: ${widget.runtimeType} rendered a fully '
+      'transparent image after $timeout',
+      timeout,
+    );
+  }
+
+  static Future<bool> _hasVisiblePixels(ui.Image image) async {
+    final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final bytes = rgba!.buffer.asUint8List();
+    for (var alphaIndex = 3; alphaIndex < bytes.length; alphaIndex += 4) {
+      if (bytes[alphaIndex] != 0) return true;
+    }
+    return false;
   }
 }
