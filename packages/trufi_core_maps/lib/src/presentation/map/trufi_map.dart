@@ -124,6 +124,11 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
   final Set<String> _loadedImages = {};
   final Map<String, Future<void>> _imageLoaders = {};
 
+  // Images that failed to load; skipped until the failure retry or a style
+  // load, so every sync does not spend the rasterization timeout on them.
+  final Set<String> _failedImageIds = {};
+  bool _imageFailedDuringSync = false;
+
   // Source tracking
   final Set<String> _initializedSources = {};
   final Map<String, int> _initializedLayerLevels = {};
@@ -357,10 +362,16 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
     _syncPending = false;
 
     try {
+      _imageFailedDuringSync = false;
       final visibleLayers =
           widget.layers.where((l) => l.visible).toList(growable: false);
       await _syncLayers(visibleLayers);
-      _failedSyncRetries = 0;
+      if (_imageFailedDuringSync) {
+        _scheduleFailedSyncRetry();
+      } else if (_failedImageIds.isEmpty) {
+        // A sync that skipped still-failed images must not refill the budget.
+        _failedSyncRetries = 0;
+      }
     } catch (error, stack) {
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -381,13 +392,18 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
   }
 
   /// Retries with growing delays, at most [_failedSyncRetryDelays] times in a
-  /// row. Nothing was recorded for the failed sends, so the layer is resent.
+  /// row. Failed images are forgotten and the layers resent, so those images
+  /// are rasterized again.
   void _scheduleFailedSyncRetry() {
     if (!mounted || _failedSyncRetries >= _failedSyncRetryDelays.length) return;
     final delay = _failedSyncRetryDelays[_failedSyncRetries++];
     _failedSyncRetryTimer?.cancel();
     _failedSyncRetryTimer = Timer(delay, () {
-      if (mounted) _scheduleSync();
+      if (!mounted) return;
+      _failedImageIds.clear();
+      _sentFingerprints.clear();
+      _sendGeneration++;
+      _scheduleSync();
     });
   }
 
@@ -698,6 +714,7 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
       final imageId = marker.imageCacheKey ?? '${marker.widget.hashCode}';
       if (!_loadedImages.contains(imageId) &&
           !_imageLoaders.containsKey(imageId) &&
+          !_failedImageIds.contains(imageId) &&
           !toLoad.any((e) => e.$1 == imageId)) {
         toLoad.add((imageId, marker));
       }
@@ -720,12 +737,29 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
     TrufiMarker marker,
     MapLibreMapController ctl,
   ) async {
-    await _ensureImageLoaded(imageId, () async {
-      if (!mounted) return;
-      final bytes =
-          marker.widgetBytes ?? await ImageTool.widgetToBytes(marker, context);
-      await ctl.addImage(imageId, bytes);
-    });
+    try {
+      await _ensureImageLoaded(imageId, () async {
+        if (!mounted) return;
+        final bytes =
+            marker.widgetBytes ??
+            await ImageTool.widgetToBytes(marker, context);
+        if (!mounted) return;
+        await ctl.addImage(imageId, bytes);
+      });
+    } catch (error, stack) {
+      // One image that never loads must not keep the rest of its layer off
+      // the map: report it and let the layer be sent without it.
+      _failedImageIds.add(imageId);
+      _imageFailedDuringSync = true;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'trufi_core_maps',
+          context: ErrorDescription('while loading the map image $imageId'),
+        ),
+      );
+    }
   }
 
   Future<void> _ensureImageLoaded(
@@ -808,6 +842,9 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
         _initializedLayerLevels.clear();
         _imageLoaders.clear();
         _loadedImages.clear();
+        _failedImageIds.clear();
+        _failedSyncRetryTimer?.cancel();
+        _failedSyncRetries = 0;
         _sourceInit.clear();
         _sentFingerprints.clear();
         _sendGeneration++;

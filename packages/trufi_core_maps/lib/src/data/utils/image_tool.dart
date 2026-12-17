@@ -41,21 +41,30 @@ abstract class ImageTool {
 
   static const Duration _settleInterval = Duration(milliseconds: 16);
 
+  /// Timeout of [widgetToPng] when the caller passes none.
+  @visibleForTesting
+  static Duration defaultTimeout = const Duration(seconds: 5);
+
   /// Rasterizes [widget] at [size] and [devicePixelRatio] into PNG bytes.
   ///
   /// The widget is mounted in a separate render tree and re-rendered every
-  /// settle interval while it schedules rebuilds, so children that load
-  /// asynchronously (for example `SvgPicture`) are captured once they paint.
-  /// The returned image always has at least one non-transparent pixel.
+  /// settle interval while it schedules rebuilds. It is captured once it
+  /// paints something and its rebuilds settle within one interval, so a
+  /// simple child that loads asynchronously (for example `SvgPicture`) is
+  /// captured once it paints. Composite widgets with slow asynchronous
+  /// children are not guaranteed to be captured complete: supply those as
+  /// pre-rendered `widgetBytes`. The returned image always has at least one
+  /// non-transparent pixel.
   ///
   /// Throws a [TimeoutException] if the widget is still fully transparent
-  /// after [timeout].
+  /// after [timeout] (default [defaultTimeout]).
   static Future<Uint8List> widgetToPng(
     Widget widget, {
     double devicePixelRatio = 1.0,
     required Size size,
-    Duration timeout = const Duration(seconds: 5),
+    Duration? timeout,
   }) async {
+    final effectiveTimeout = timeout ?? defaultTimeout;
     final repaintBoundary = RenderRepaintBoundary();
 
     final renderView = RenderView(
@@ -111,13 +120,16 @@ abstract class ImageTool {
 
     renderFrame();
 
-    final maxSettleIntervals =
-        (timeout.inMicroseconds / _settleInterval.inMicroseconds).ceil();
-    for (var interval = 0; interval < maxSettleIntervals; interval++) {
+    final stopwatch = Stopwatch()..start();
+    var isLastAttempt = false;
+    while (!isLastAttempt) {
       await Future<void>.delayed(_settleInterval);
+      isLastAttempt = stopwatch.elapsed >= effectiveTimeout;
       if (isBuildPending) {
         renderFrame();
-        continue;
+        // Animated widgets keep a build pending forever: capture them anyway
+        // on the last attempt.
+        if (!isLastAttempt) continue;
       }
 
       final image = await repaintBoundary.toImage(pixelRatio: devicePixelRatio);
@@ -135,8 +147,8 @@ abstract class ImageTool {
 
     throw TimeoutException(
       'ImageTool.widgetToPng: ${widget.runtimeType} rendered a fully '
-      'transparent image after $timeout',
-      timeout,
+      'transparent image after $effectiveTimeout',
+      effectiveTimeout,
     );
   }
 

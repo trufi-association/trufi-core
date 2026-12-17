@@ -516,29 +516,27 @@ void main() {
       }
     }
 
-    testWidgets('addImage throws on its first call: the error is reported, '
-        'the image is not marked loaded and the next sync adds it again and '
-        'sends the layer', (tester) async {
+    testWidgets('addImage throws for a layer added after the style load: the '
+        'error is reported, the layer is still sent, and the failure retry '
+        'adds the image and sends the layer again', (tester) async {
       final reported = captureReportedErrors();
       final h = _Harness(tester);
+      await h.mount([]); // past the style load and its 1 s retry
       h.platform.addImageFailuresLeft = 1;
 
-      await tester.pumpWidget(h._build([_stops(count: 3)]));
-      await tester.pump();
-      h.platform.onMapStyleLoadedPlatform(null);
-      await tester.pumpAndSettle();
+      await h.rebuild([_stops(count: 3)]);
 
       expect(reported, hasLength(1));
       expect(reported.single.library, 'trufi_core_maps');
       expect(reported.single.exception, isA<PlatformException>());
       expect(h.platform.addedImages, isEmpty);
-      expect(h.platform.sentCount('stops'), 0);
+      expect(h.platform.sentCount('stops'), 1);
 
-      await pumpSeconds(tester, 2);
+      await pumpSeconds(tester, 1);
       await tester.pumpAndSettle();
 
-      expect(h.platform.addedImages, contains('stop'));
-      expect(h.platform.sentCount('stops'), greaterThanOrEqualTo(1));
+      expect(h.platform.addedImages, ['stop']);
+      expect(h.platform.sentCount('stops'), 2);
     });
 
     testWidgets('a sync that keeps failing retries at most 3 times, then '
@@ -553,12 +551,14 @@ void main() {
 
       await pumpSeconds(tester, 30);
 
-      // t=0 first sync; t=1 s the onStyleLoaded retry and the 1 s failure
-      // retry (the second runs right after the first as the pending sync);
-      // t=5 s the last failure retry. After 3 retries nothing is armed.
+      // Attempts: t=0 first sync; t=1 s the 1 s failure retry (the
+      // onStyleLoaded retry just before it skips the failed image);
+      // t=3 s and t=7 s the other two failure retries. After 3 retries
+      // nothing is armed. Each of those 5 syncs sends the layer without the
+      // icon.
       expect(h.platform.addImageAttempts, 4);
       expect(reported, hasLength(4));
-      expect(h.platform.sentCount('stops'), 0);
+      expect(h.platform.sentCount('stops'), 5);
     });
 
     testWidgets('after a failed sync the retry counter resets: a later '
@@ -586,5 +586,72 @@ void main() {
         reason: 'a full new retry budget, not the 3 already spent',
       );
     });
+
+    testWidgets('a marker widget that paints nothing on its first '
+        'rasterization: the other image and the layer are sent, the blank one '
+        'is never added, and the failure retry adds it', (tester) async {
+      final reported = captureReportedErrors();
+      final previousTimeout = ImageTool.defaultTimeout;
+      ImageTool.defaultTimeout = const Duration(milliseconds: 200);
+      addTearDown(() => ImageTool.defaultTimeout = previousTimeout);
+
+      var flakyBuilds = 0;
+      final layer = TrufiLayer(
+        id: 'stops',
+        markers: [
+          TrufiMarker(
+            id: 'valid',
+            position: const latlng.LatLng(-12.0464, -77.0428),
+            widget: const ColoredBox(color: Colors.red),
+            imageCacheKey: 'valid',
+          ),
+          TrufiMarker(
+            id: 'flaky',
+            position: const latlng.LatLng(-12.05, -77.03),
+            widget: Builder(
+              builder: (_) => ++flakyBuilds == 1
+                  ? const SizedBox.shrink()
+                  : const ColoredBox(color: Colors.red),
+            ),
+            imageCacheKey: 'flaky',
+          ),
+        ],
+      );
+      final h = _Harness(tester);
+      await tester.pumpWidget(h._build([layer]));
+      await tester.pump();
+
+      // Rasterization (toImage) needs the real event loop.
+      final addedAfterFirstSync = await tester.runAsync(() async {
+        h.platform.onMapStyleLoadedPlatform(null);
+        await _waitUntil(() => h.platform.sentCount('stops') >= 1);
+        final added = [...h.platform.addedImages];
+        // t=1 s the style retry (skips the failed image), then the 1 s
+        // failure retry rasterizes it again and sends the layer: 3 sends.
+        await _waitUntil(
+          () =>
+              h.platform.addedImages.contains('flaky') &&
+              h.platform.sentCount('stops') >= 3,
+        );
+        return added;
+      });
+
+      expect(addedAfterFirstSync, ['valid']);
+      expect(reported, hasLength(1));
+      expect(reported.single.exception, isA<TimeoutException>());
+      expect(h.platform.addedImages.where((id) => id == 'flaky'), hasLength(1));
+    });
   });
+}
+
+/// Polls [condition] in real time; for use inside `tester.runAsync`.
+Future<void> _waitUntil(bool Function() condition) async {
+  const limit = Duration(seconds: 10);
+  final stopwatch = Stopwatch()..start();
+  while (!condition()) {
+    if (stopwatch.elapsed > limit) {
+      throw TimeoutException('condition not met', limit);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
 }
