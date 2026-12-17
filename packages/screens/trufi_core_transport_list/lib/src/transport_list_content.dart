@@ -101,9 +101,9 @@ class _TransportListContentState extends State<TransportListContent>
     // debugging while users get the localized message only.
     debugPrint('TransportList: failed to load routes: $error');
     final localization = TransportListLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(localization.errorLoadingRoutes)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(localization.errorLoadingRoutes)));
   }
 
   @override
@@ -127,9 +127,20 @@ class _TransportListContentState extends State<TransportListContent>
     });
   }
 
-  /// No `setState`: the list rebuilds from the same notification.
+  @override
+  void didUpdateWidget(TransportListContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.liveRoutes == widget.liveRoutes) return;
+    oldWidget.liveRoutes?.enabled.removeListener(_onLiveSwitchChanged);
+    widget.liveRoutes?.enabled.addListener(_onLiveSwitchChanged);
+    _onlyLive = false;
+  }
+
   void _onLiveSwitchChanged() {
-    if (!widget.liveRoutes!.enabled.value) _onlyLive = false;
+    final isEnabled = widget.liveRoutes?.enabled.value ?? false;
+    if (!isEnabled && _onlyLive && mounted) {
+      setState(() => _onlyLive = false);
+    }
   }
 
   void _toggleOnlyLive() {
@@ -222,15 +233,17 @@ class _TransportListContentState extends State<TransportListContent>
                 onShowQr: widget.onShowOperatorQr,
               ),
 
-            // The list follows each live poll while the Live chip filters it.
+            // The list follows each live poll only while the Live chip filters it.
             Expanded(
               child: liveRoutes == null
                   ? _buildResults(context)
                   : ListenableBuilder(
-                      listenable: Listenable.merge([
-                        liveRoutes.enabled,
-                        liveRoutes.liveRouteIds,
-                      ]),
+                      listenable: _onlyLive
+                          ? Listenable.merge([
+                              liveRoutes.enabled,
+                              liveRoutes.liveRouteIds,
+                            ])
+                          : liveRoutes.enabled,
                       builder: (context, _) => _buildResults(context),
                     ),
             ),

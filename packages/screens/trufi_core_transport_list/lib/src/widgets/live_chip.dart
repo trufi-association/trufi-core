@@ -28,45 +28,62 @@ class LiveChip extends StatelessWidget {
         ? _onSelectedGreen
         : Color.lerp(liveBusGreen, theme.colorScheme.onSurface, 0.35);
 
-    final pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: selected
-            ? liveBusGreen
-            : Color.alphaBlend(
-                liveBusGreen.withValues(alpha: 0.16),
-                theme.colorScheme.surface,
-              ),
-        border: Border.all(color: liveBusGreen),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LiveDot(color: selected ? _onSelectedGreen : liveBusGreen),
-          const SizedBox(width: 6),
-          Text(
-            TransportListLocalizations.of(context).liveChip,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: textColor,
-              fontWeight: FontWeight.w700,
+    const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 6);
+    final decoration = BoxDecoration(
+      color: selected
+          ? liveBusGreen
+          : Color.alphaBlend(
+              liveBusGreen.withValues(alpha: 0.16),
+              theme.colorScheme.surface,
             ),
+      border: Border.all(color: liveBusGreen),
+      borderRadius: BorderRadius.circular(20),
+    );
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LiveDot(color: selected ? _onSelectedGreen : liveBusGreen),
+        const SizedBox(width: 6),
+        Text(
+          TransportListLocalizations.of(context).liveChip,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: textColor,
+            fontWeight: FontWeight.w700,
           ),
-        ],
-      ),
+        ),
+      ],
     );
 
-    if (onTap == null) return pill;
+    if (onTap == null) {
+      return Container(
+        padding: padding,
+        decoration: decoration,
+        child: content,
+      );
+    }
 
+    // `Ink` keeps the pill fill under the ripple of the `InkWell`.
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: _minTapTargetHeight),
-          child: Center(widthFactor: 1, heightFactor: 1, child: pill),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _minTapTargetHeight),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Ink(
+                padding: padding,
+                decoration: decoration,
+                child: content,
+              ),
+            ),
+          ),
         ),
       ),
     );

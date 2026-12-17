@@ -40,6 +40,15 @@ const _routes = [
     directionId: 0,
   ),
   TransportRoute(
+    id: 'e',
+    code: '1:1190:0:01',
+    name: '1190',
+    shortName: '1190',
+    longName: 'Ate - Miraflores',
+    agencyName: 'Nueva America',
+    directionId: 0,
+  ),
+  TransportRoute(
     id: 'd',
     code: 'A1',
     name: 'A1',
@@ -49,11 +58,9 @@ const _routes = [
   ),
 ];
 
-/// A provider that counts refreshes and can hold one open to look at the
-/// loading state.
+/// A provider that counts refreshes.
 class _FakeProvider extends TransportListDataProvider {
   int refreshCalls = 0;
-  Completer<void>? holdRefresh;
 
   @override
   Future<void> load() async {
@@ -67,12 +74,6 @@ class _FakeProvider extends TransportListDataProvider {
   @override
   Future<void> refresh() async {
     refreshCalls++;
-    final hold = holdRefresh;
-    if (hold != null) {
-      state = state.copyWith(isLoading: true);
-      notifySafe();
-      await hold.future;
-    }
     await load();
   }
 
@@ -180,7 +181,7 @@ void main() {
     tester,
   ) async {
     await pumpList(tester);
-    expect(shownIds(tester), {'a', 'b', 'c', 'd'});
+    expect(shownIds(tester), {'a', 'b', 'c', 'd', 'e'});
 
     await tapChip(tester);
 
@@ -195,7 +196,7 @@ void main() {
 
     await tapChip(tester);
 
-    expect(shownIds(tester), {'a', 'b', 'c', 'd'});
+    expect(shownIds(tester), {'a', 'b', 'c', 'd', 'e'});
     expect(chipSelected(tester), isFalse);
     await unmount(tester);
   });
@@ -204,13 +205,15 @@ void main() {
     tester,
   ) async {
     await pumpList(tester);
-    expect(find.text('4 routes'), findsOneWidget);
+    expect(find.text('5 routes'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
 
     await tapChip(tester);
 
     expect(find.text('2 routes'), findsOneWidget);
     expect(find.text('Nueva America'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
+    expect(find.text('3'), findsNothing);
     expect(find.text('AEMUS'), findsNothing);
     expect(find.text('Other'), findsNothing);
     await unmount(tester);
@@ -227,6 +230,34 @@ void main() {
 
     expect(shownIds(tester), {'a', 'b'});
     expect(find.text('2 routes'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a search matching other routes keeps only the live ones', (
+    tester,
+  ) async {
+    await pumpList(tester);
+    await tapChip(tester);
+
+    await tester.enterText(find.byType(TextField), '11');
+    await _settle(tester);
+
+    expect(shownIds(tester), {'a', 'b'});
+    expect(find.text('2 routes'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('pull to refresh keeps the filter', (tester) async {
+    await pumpList(tester);
+    await tapChip(tester);
+
+    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await _settle(tester);
+    await _settle(tester);
+
+    expect(provider.refreshCalls, 1);
+    expect(shownIds(tester), {'a', 'b'});
+    expect(chipSelected(tester), isTrue);
     await unmount(tester);
   });
 
@@ -270,8 +301,8 @@ void main() {
     await _settle(tester);
 
     expect(chip(), findsNothing);
-    expect(shownIds(tester), {'a', 'b', 'c', 'd'});
-    expect(find.text('4 routes'), findsOneWidget);
+    expect(shownIds(tester), {'a', 'b', 'c', 'd', 'e'});
+    expect(find.text('5 routes'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -288,7 +319,7 @@ void main() {
 
     expect(chip(), findsOneWidget);
     expect(chipSelected(tester), isFalse);
-    expect(shownIds(tester), {'a', 'b', 'c', 'd'});
+    expect(shownIds(tester), {'a', 'b', 'c', 'd', 'e'});
     await unmount(tester);
   });
 
@@ -308,7 +339,7 @@ void main() {
     await tapChip(tester);
 
     expect(emptyTitle, findsNothing);
-    expect(shownIds(tester), {'a', 'b', 'c', 'd'});
+    expect(shownIds(tester), {'a', 'b', 'c', 'd', 'e'});
     await unmount(tester);
   });
 
@@ -326,7 +357,7 @@ void main() {
 
     await tapChip(tester);
 
-    expect(shownIds(tester), {'a', 'b', 'c', 'd'});
+    expect(shownIds(tester), {'a', 'b', 'c', 'd', 'e'});
     await unmount(tester);
   });
 
@@ -377,11 +408,9 @@ class _FakeLink extends Link {
   _FakeLink(this.answer);
 
   final Map<String, dynamic> Function() answer;
-  int requests = 0;
 
   @override
   Stream<Response> request(Request request, [NextLink? forward]) async* {
-    requests++;
     yield Response(response: const <String, dynamic>{}, data: answer());
   }
 }
