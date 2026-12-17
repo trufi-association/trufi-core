@@ -105,10 +105,13 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('tap target is at least 48 px tall', (tester) async {
+    testWidgets('keeps the height of the plain label', (tester) async {
+      await _pump(tester, const LiveChip());
+      final plain = tester.getSize(find.byType(LiveChip)).height;
+
       await _pump(tester, LiveChip(onTap: () {}));
 
-      expect(tester.getSize(find.byType(LiveChip)).height, 48);
+      expect(tester.getSize(find.byType(LiveChip)).height, plain);
     });
   });
 }

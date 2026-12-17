@@ -5,8 +5,6 @@ import '../../l10n/transport_list_localizations.dart';
 /// Same green as the live dot of `LiveBusBadge` in `trufi_core_routing_ui`.
 const Color liveBusGreen = Color(0xFF22C55E);
 
-const double _minTapTargetHeight = 48;
-
 /// Dark green on the solid chip: white on `liveBusGreen` is only ~2.3:1.
 const Color _onSelectedGreen = Color(0xFF052E16);
 
@@ -72,17 +70,10 @@ class LiveChip extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           customBorder: const StadiumBorder(),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: _minTapTargetHeight),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Ink(
-                padding: padding,
-                decoration: decoration,
-                child: content,
-              ),
-            ),
+          child: Ink(
+            padding: padding,
+            decoration: decoration,
+            child: content,
           ),
         ),
       ),
