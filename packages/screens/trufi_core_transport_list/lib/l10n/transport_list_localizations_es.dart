@@ -270,4 +270,7 @@ class TransportListLocalizationsEs extends TransportListLocalizations {
 
   @override
   String get liveBadge => 'en vivo';
+
+  @override
+  String get noLiveRoutes => 'Ninguna ruta con buses en vivo ahora';
 }

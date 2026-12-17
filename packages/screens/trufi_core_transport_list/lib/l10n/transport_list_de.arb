@@ -159,5 +159,6 @@
   "refreshRoutes": "Routen aktualisieren",
   "liveBusesTitle": "Live-Busse",
   "liveChip": "Live",
-  "liveBadge": "live"
+  "liveBadge": "live",
+  "noLiveRoutes": "Gerade keine Linien mit Live-Bussen"
 }

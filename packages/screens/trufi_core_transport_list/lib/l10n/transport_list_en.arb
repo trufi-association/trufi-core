@@ -341,5 +341,9 @@
   "liveBadge": "live",
   "@liveBadge": {
     "description": "Small green badge on a route card whose route has buses reporting now"
+  },
+  "noLiveRoutes": "No routes with live buses right now",
+  "@noLiveRoutes": {
+    "description": "Empty state of the routes list when the Live chip filters it and no route has buses reporting"
   }
 }
