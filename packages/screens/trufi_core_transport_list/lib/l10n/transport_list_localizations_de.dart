@@ -272,4 +272,7 @@ class TransportListLocalizationsDe extends TransportListLocalizations {
 
   @override
   String get liveBadge => 'live';
+
+  @override
+  String get noLiveRoutes => 'Gerade keine Linien mit Live-Bussen';
 }

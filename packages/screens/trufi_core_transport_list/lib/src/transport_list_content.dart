@@ -60,6 +60,10 @@ class _TransportListContentState extends State<TransportListContent>
   bool _isSearchFocused = false;
   bool _loadFailed = false;
 
+  /// The Live chip is selected. It only filters while the live buses switch
+  /// is on, and switching off clears it.
+  bool _onlyLive = false;
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +73,7 @@ class _TransportListContentState extends State<TransportListContent>
     );
     widget.dataProvider.addListener(_onDataChanged);
     _searchFocusNode.addListener(_onSearchFocusChanged);
+    widget.liveRoutes?.enabled.addListener(_onLiveSwitchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _initialLoad());
   }
 
@@ -96,14 +101,15 @@ class _TransportListContentState extends State<TransportListContent>
     // debugging while users get the localized message only.
     debugPrint('TransportList: failed to load routes: $error');
     final localization = TransportListLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(localization.errorLoadingRoutes)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(localization.errorLoadingRoutes)));
   }
 
   @override
   void dispose() {
     widget.dataProvider.removeListener(_onDataChanged);
+    widget.liveRoutes?.enabled.removeListener(_onLiveSwitchChanged);
     _searchController.dispose();
     _searchFocusNode.dispose();
     _scrollController.dispose();
@@ -119,6 +125,28 @@ class _TransportListContentState extends State<TransportListContent>
         _listAnimationController.forward(from: 0);
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(TransportListContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.liveRoutes == widget.liveRoutes) return;
+    oldWidget.liveRoutes?.enabled.removeListener(_onLiveSwitchChanged);
+    widget.liveRoutes?.enabled.addListener(_onLiveSwitchChanged);
+    _onlyLive = false;
+  }
+
+  void _onLiveSwitchChanged() {
+    final isEnabled = widget.liveRoutes?.enabled.value ?? false;
+    if (!isEnabled && _onlyLive && mounted) {
+      setState(() => _onlyLive = false);
+    }
+  }
+
+  void _toggleOnlyLive() {
+    HapticFeedback.selectionClick();
+    setState(() => _onlyLive = !_onlyLive);
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
   void _onSearchFocusChanged() {
@@ -163,8 +191,7 @@ class _TransportListContentState extends State<TransportListContent>
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final state = widget.dataProvider.state;
-    final isFiltered =
-        _searchController.text.isNotEmpty || state.agencyFilter != null;
+    final liveRoutes = widget.liveRoutes;
 
     return Container(
       color: colorScheme.surface,
@@ -206,35 +233,60 @@ class _TransportListContentState extends State<TransportListContent>
                 onShowQr: widget.onShowOperatorQr,
               ),
 
-            // Route count indicator
-            if (!state.isLoading && state.filteredRoutes.isNotEmpty)
-              _buildRouteCount(
-                localization.routeCount(state.filteredRoutes.length),
-                isFiltered,
-              ),
-
-            // Main content
-            Expanded(child: _buildBody(context, state, localization)),
+            // The list follows each live poll only while the Live chip filters it.
+            Expanded(
+              child: liveRoutes == null
+                  ? _buildResults(context)
+                  : ListenableBuilder(
+                      listenable: _onlyLive
+                          ? Listenable.merge([
+                              liveRoutes.enabled,
+                              liveRoutes.liveRouteIds,
+                            ])
+                          : liveRoutes.enabled,
+                      builder: (context, _) => _buildResults(context),
+                    ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildRouteCount(String label, bool isFiltered) {
-    Widget indicator({Widget? trailing}) => RouteCountIndicator(
-      label: label,
-      icon: isFiltered ? Icons.filter_list_rounded : Icons.route_rounded,
-      isFiltered: isFiltered,
-      trailing: trailing,
-    );
-
+  /// Route count and list, after the live filter.
+  Widget _buildResults(BuildContext context) {
+    final localization = TransportListLocalizations.of(context);
+    final state = widget.dataProvider.state;
     final liveRoutes = widget.liveRoutes;
-    if (liveRoutes == null) return indicator();
-    return ValueListenableBuilder<bool>(
-      valueListenable: liveRoutes.enabled,
-      builder: (context, isLiveEnabled, _) =>
-          indicator(trailing: isLiveEnabled ? const LiveChip() : null),
+    final isLiveEnabled = liveRoutes != null && liveRoutes.enabled.value;
+    final isLiveFilterActive = isLiveEnabled && _onlyLive;
+    final routes = isLiveFilterActive
+        ? [
+            for (final route in state.filteredRoutes)
+              if (route.routeGtfsId != null &&
+                  liveRoutes.hasLiveRoute(route.routeGtfsId!))
+                route,
+          ]
+        : state.filteredRoutes;
+    final isFiltered =
+        _searchController.text.isNotEmpty ||
+        state.agencyFilter != null ||
+        isLiveFilterActive;
+
+    return Column(
+      children: [
+        // The chip stays while the live filter yields nothing, to remove it.
+        if (!state.isLoading && state.filteredRoutes.isNotEmpty)
+          RouteCountIndicator(
+            label: localization.routeCount(routes.length),
+            icon: isFiltered ? Icons.filter_list_rounded : Icons.route_rounded,
+            isFiltered: isFiltered,
+            trailing: isLiveEnabled
+                ? LiveChip(selected: _onlyLive, onTap: _toggleOnlyLive)
+                : null,
+          ),
+        Expanded(child: _buildBody(context, state, routes, isLiveFilterActive)),
+      ],
     );
   }
 
@@ -265,10 +317,11 @@ class _TransportListContentState extends State<TransportListContent>
   Widget _buildBody(
     BuildContext context,
     TransportListState state,
-    TransportListLocalizations localization,
+    List<TransportRoute> routes,
+    bool isLiveFilterActive,
   ) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final localization = TransportListLocalizations.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
 
     // Load failed and there is nothing cached to show: error + retry,
     // instead of the eternal shimmer a stuck `isLoading` would produce.
@@ -285,8 +338,18 @@ class _TransportListContentState extends State<TransportListContent>
       return _ShimmerList();
     }
 
+    // Only the live filter emptied the list: do not suggest another search.
+    if (routes.isEmpty &&
+        isLiveFilterActive &&
+        state.filteredRoutes.isNotEmpty) {
+      return TransportEmptyState(
+        icon: Icons.directions_bus_outlined,
+        title: localization.noLiveRoutes,
+      );
+    }
+
     // Empty state
-    if (state.filteredRoutes.isEmpty) {
+    if (routes.isEmpty) {
       final isSearch =
           _searchController.text.isNotEmpty || state.agencyFilter != null;
       return TransportEmptyState(
@@ -302,7 +365,7 @@ class _TransportListContentState extends State<TransportListContent>
 
     // Build grouped list: agency headers + route tiles
     final listItems = _buildGroupedItems(
-      state.filteredRoutes,
+      routes,
       _searchController.text.isNotEmpty,
       localization.otherAgencies,
     );

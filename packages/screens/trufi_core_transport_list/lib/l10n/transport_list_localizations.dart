@@ -546,6 +546,12 @@ abstract class TransportListLocalizations {
   /// In en, this message translates to:
   /// **'live'**
   String get liveBadge;
+
+  /// Empty state of the routes list when the Live chip filters it and no route has buses reporting
+  ///
+  /// In en, this message translates to:
+  /// **'No routes with live buses right now'**
+  String get noLiveRoutes;
 }
 
 class _TransportListLocalizationsDelegate
