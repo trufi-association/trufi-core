@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trufi_core_base_widgets/trufi_core_base_widgets.dart';
 import 'package:trufi_core_interfaces/trufi_core_interfaces.dart'
-    show VehiclePosition, isFreshVehicle, stripGtfsFeedPrefix;
+    show VehiclePosition, isFreshVehicle;
 import 'package:trufi_core_maps/trufi_core_maps.dart';
 import 'package:trufi_core_routing/trufi_core_routing.dart';
 import 'package:trufi_core_routing_ui/trufi_core_routing_ui.dart'
@@ -59,8 +59,9 @@ class TransportDetailScreen extends StatefulWidget {
   /// draggable sheet, so the map keeps the whole screen.
   final bool showStops;
 
-  /// Whether the map draws the live buses of this route (both directions)
-  /// over its shape, polled every `pollInterval` of the OTP vehicle
+  /// Whether the map draws the live buses of this route's direction (the
+  /// one this screen shows; those of the other direction belong to its own
+  /// screen) over its shape, polled every `pollInterval` of the OTP vehicle
   /// provider of the current routing engine. Needs a [RoutingEngineManager]
   /// in the context; with `false` nothing is requested.
   final bool liveBuses;
@@ -193,6 +194,7 @@ class _TransportDetailScreenState extends State<TransportDetailScreen>
       showStops: widget.showStops,
       liveProvider: _liveVehiclesProvider(context),
       routeGtfsId: _route?.routeGtfsId,
+      directionId: _route?.directionId,
       bottomInset: bottomInset,
       registerMapMoveCallback: (callback) => _mapMoveCallback = callback,
       registerStopSelectionCallback: (callback) =>
@@ -1837,6 +1839,10 @@ class _RouteMapView extends StatefulWidget {
   final OtpVehiclePositionsProvider? liveProvider;
   final String? routeGtfsId;
 
+  /// GTFS `direction_id` of the route shown; only the buses running in it are
+  /// drawn. Null (the route source does not say) draws every direction.
+  final int? directionId;
+
   /// How much of the map, from its bottom edge, an overlay covers: the
   /// camera fit and the out-of-focus check leave that strip free. Null
   /// stands for the stops sheet, which takes 30 % of the map's height (it
@@ -1850,6 +1856,7 @@ class _RouteMapView extends StatefulWidget {
     required this.showStops,
     this.liveProvider,
     this.routeGtfsId,
+    this.directionId,
     this.bottomInset,
     required this.registerMapMoveCallback,
     required this.registerStopSelectionCallback,
@@ -1902,10 +1909,11 @@ class _RouteMapViewState extends State<_RouteMapView> {
     final provider = widget.liveProvider;
     final routeId = widget.routeGtfsId;
     if (provider == null || routeId == null) return;
-    unawaited(_pollLiveBuses(provider, routeId));
+    final directionId = widget.directionId;
+    unawaited(_pollLiveBuses(provider, routeId, directionId));
     _liveTimer = Timer.periodic(
       provider.pollInterval,
-      (_) => _pollLiveBuses(provider, routeId),
+      (_) => _pollLiveBuses(provider, routeId, directionId),
     );
   }
 
@@ -1919,6 +1927,7 @@ class _RouteMapViewState extends State<_RouteMapView> {
   Future<void> _pollLiveBuses(
     OtpVehiclePositionsProvider provider,
     String routeId,
+    int? directionId,
   ) async {
     if (_isLiveRequestInFlight) return;
     _isLiveRequestInFlight = true;
@@ -1926,7 +1935,7 @@ class _RouteMapViewState extends State<_RouteMapView> {
     List<VehiclePosition> vehicles;
     try {
       final fleet = await provider.fetchOnce(routeIds: {routeId});
-      vehicles = _freshVehiclesOfRoute(fleet, routeId);
+      vehicles = _freshVehiclesOfRoute(fleet, routeId, directionId);
     } catch (e) {
       // Stale buses would mislead: draw none until the network is back.
       debugPrint('[RouteLiveBuses] request failed: $e');
@@ -1939,24 +1948,33 @@ class _RouteMapViewState extends State<_RouteMapView> {
       setState(() => _liveVehicles = vehicles);
     } else if (_liveTimer != null) {
       // Restarted during the request: do not wait a whole interval.
-      unawaited(_pollLiveBuses(widget.liveProvider!, widget.routeGtfsId!));
+      unawaited(
+        _pollLiveBuses(
+          widget.liveProvider!,
+          widget.routeGtfsId!,
+          widget.directionId,
+        ),
+      );
     }
   }
 
   /// The fetch may answer the whole fleet (a server that rejects
-  /// `routes(ids:)`), so the route and the freshness are checked here too.
+  /// `routes(ids:)`), so the route, the direction and the freshness are
+  /// checked here too. The route answers both its directions; each has its own
+  /// screen (trufi-lima#37).
   List<VehiclePosition> _freshVehiclesOfRoute(
     List<VehiclePosition> fleet,
     String routeId,
+    int? directionId,
   ) {
-    final wanted = stripGtfsFeedPrefix(routeId);
     final now = DateTime.now();
     return [
-      for (final vehicle in fleet)
-        if (vehicle.routeId != null &&
-            stripGtfsFeedPrefix(vehicle.routeId!) == wanted &&
-            isFreshVehicle(vehicle, now))
-          vehicle,
+      for (final vehicle in liveVehiclesOfRouteDirection(
+        fleet,
+        routeGtfsId: routeId,
+        directionId: directionId,
+      ))
+        if (isFreshVehicle(vehicle, now)) vehicle,
     ];
   }
 
@@ -2000,7 +2018,8 @@ class _RouteMapViewState extends State<_RouteMapView> {
       _updateRoute();
     }
     if (widget.liveProvider != oldWidget.liveProvider ||
-        widget.routeGtfsId != oldWidget.routeGtfsId) {
+        widget.routeGtfsId != oldWidget.routeGtfsId ||
+        widget.directionId != oldWidget.directionId) {
       _stopLivePolling();
       _startLivePolling();
     }

@@ -87,8 +87,34 @@ Map<String, List<Leg>> _legsByRoute(Itinerary? itinerary) {
   return legsByRoute;
 }
 
-bool _sameDirection(VehiclePosition vehicle, Leg leg) {
-  final want = leg.directionId;
+/// The [vehicles] of the route [routeGtfsId] that run in [directionId]
+/// (trufi-lima#37): what a route's detail screen draws, one screen per
+/// direction.
+///
+/// The route is compared without its feed prefix (`1:1180` matches `1180`).
+/// The direction follows the trip filter of [liveVehiclesOnTrip]: it only
+/// excludes a vehicle when both it and [directionId] carry a GTFS
+/// `direction_id` and they differ; a missing one on either side keeps the
+/// vehicle. Freshness is not checked here.
+List<VehiclePosition> liveVehiclesOfRouteDirection(
+  List<VehiclePosition> vehicles, {
+  required String routeGtfsId,
+  int? directionId,
+}) {
+  final wanted = stripGtfsFeedPrefix(routeGtfsId);
+  return [
+    for (final vehicle in vehicles)
+      if (vehicle.routeId != null &&
+          stripGtfsFeedPrefix(vehicle.routeId!) == wanted &&
+          _isDirection(vehicle, directionId))
+        vehicle,
+  ];
+}
+
+bool _sameDirection(VehiclePosition vehicle, Leg leg) =>
+    _isDirection(vehicle, leg.directionId);
+
+bool _isDirection(VehiclePosition vehicle, int? want) {
   final have = vehicle.directionId;
   return want == null || have == null || want == have;
 }

@@ -13,8 +13,9 @@ import 'package:trufi_core_maps/trufi_core_maps.dart';
 import 'package:trufi_core_routing/trufi_core_routing.dart';
 import 'package:trufi_core_transport_list/trufi_core_transport_list.dart';
 
-/// trufi-lima#29: the route detail draws the live buses of that route (both
-/// directions) over its shape when the app opts in with `liveBuses`. Drives
+/// trufi-lima#29: the route detail draws the live buses of that route over
+/// its shape when the app opts in with `liveBuses`; trufi-lima#37: only those
+/// of the direction the screen shows. Drives
 /// the real [TransportDetailScreen] over a fake map engine that records the
 /// layers it is handed and a real [OtpVehiclePositionsProvider] whose
 /// GraphQL link is a fake that captures the documents it receives.
@@ -115,6 +116,7 @@ class _GatedLink extends _FakeLink {
 
 const _interval = Duration(seconds: 10);
 const _routeCode = '1:1180:0:01';
+const _routeCodeBack = '1:1180:1:01';
 
 Map<String, dynamic> _vehicle(String id, {Duration? age, int direction = 0}) =>
     {
@@ -126,18 +128,26 @@ Map<String, dynamic> _vehicle(String id, {Duration? age, int direction = 0}) =>
       'trip': {'gtfsId': '1:trip-$id', 'directionId': direction},
     };
 
-Map<String, dynamic> _fleet(Map<String, List<Map<String, dynamic>>> byRoute) =>
-    {
-      'routes': [
-        for (final entry in byRoute.entries)
-          {
-            'gtfsId': entry.key,
-            'patterns': [
-              {'code': '${entry.key}:0:01', 'vehiclePositions': entry.value},
-            ],
-          },
-      ],
-    };
+Map<String, dynamic> _fleet(
+  Map<String, List<Map<String, dynamic>>> byRoute,
+) => {
+  'routes': [
+    for (final entry in byRoute.entries)
+      {
+        'gtfsId': entry.key,
+        'patterns': [
+          for (final direction in [0, 1])
+            {
+              'code': '${entry.key}:$direction:01',
+              'vehiclePositions': [
+                for (final v in entry.value)
+                  if (((v['trip'] as Map)['directionId'] ?? 0) == direction) v,
+              ],
+            },
+        ],
+      },
+  ],
+};
 
 /// The fake link ignores the `routes(ids:)` filter and answers the whole
 /// fleet: another route and a stale report must be dropped by the screen.
@@ -150,16 +160,18 @@ Map<String, dynamic> _busyFleet() => _fleet({
   '1:1181': [_vehicle('other', age: const Duration(minutes: 1))],
 });
 
-TransportRouteDetails _details() => const TransportRouteDetails(
-  id: 'r1',
-  code: _routeCode,
-  name: 'Linea 1180',
-  shortName: '1180',
-  geometry: [
-    (latitude: -12.05, longitude: -77.04),
-    (latitude: -12.07, longitude: -77.06),
-  ],
-);
+TransportRouteDetails _details({String code = _routeCode, int? directionId}) =>
+    TransportRouteDetails(
+      id: 'r1',
+      code: code,
+      name: 'Linea 1180',
+      shortName: '1180',
+      directionId: directionId,
+      geometry: const [
+        (latitude: -12.05, longitude: -77.04),
+        (latitude: -12.07, longitude: -77.06),
+      ],
+    );
 
 MapEngineManager _mapManager(_FakeMapEngine engine) => MapEngineManager(
   engines: [engine],
@@ -184,8 +196,11 @@ Widget _detailApp(
   MapEngineManager mapManager,
   RoutingEngineManager routingManager, {
   bool? liveBuses,
+  String routeCode = _routeCode,
+  int? directionId,
 }) {
-  Future<TransportRouteDetails?> getRouteDetails(String _) async => _details();
+  Future<TransportRouteDetails?> getRouteDetails(String _) async =>
+      _details(code: routeCode, directionId: directionId);
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<MapEngineManager>.value(value: mapManager),
@@ -196,11 +211,11 @@ Widget _detailApp(
       supportedLocales: TransportListLocalizations.supportedLocales,
       home: liveBuses == null
           ? TransportDetailScreen(
-              routeCode: _routeCode,
+              routeCode: routeCode,
               getRouteDetails: getRouteDetails,
             )
           : TransportDetailScreen(
-              routeCode: _routeCode,
+              routeCode: routeCode,
               getRouteDetails: getRouteDetails,
               liveBuses: liveBuses,
             ),
@@ -213,6 +228,8 @@ Future<_FakeMapEngine> _pumpDetail(
   WidgetTester tester,
   _FakeLink link, {
   bool? liveBuses,
+  String routeCode = _routeCode,
+  int? directionId,
 }) async {
   final engine = _FakeMapEngine();
   await tester.pumpWidget(
@@ -220,6 +237,8 @@ Future<_FakeMapEngine> _pumpDetail(
       _mapManager(engine),
       _routingManager(link),
       liveBuses: liveBuses,
+      routeCode: routeCode,
+      directionId: directionId,
     ),
   );
   await tester.pumpAndSettle();
@@ -244,19 +263,140 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('liveBuses: true', () {
-    testWidgets('asks for that route only and draws its fresh buses of both '
-        'directions over the line', (tester) async {
+    testWidgets('asks for that route only and draws its fresh buses of the '
+        'screen\'s direction over the line', (tester) async {
       final link = _FakeLink(_busyFleet);
 
-      final engine = await _pumpDetail(tester, link, liveBuses: true);
+      final engine = await _pumpDetail(
+        tester,
+        link,
+        liveBuses: true,
+        directionId: 0,
+      );
 
       expect(link.requests, 1);
       expect(link.documents.single, contains('routes(ids: ["1:1180"])'));
       expect(_layerIds(engine), ['route-layer', 'route-live-buses']);
-      expect(_busIds(engine), unorderedEquals(['vehicle-a', 'vehicle-b']));
+      expect(_busIds(engine), ['vehicle-a']);
       expect(engine.lastLayers.first.lines.single.id, 'route-line');
       await _leaveDetail(tester);
     });
+
+    testWidgets('the return screen draws only the buses of direction 1', (
+      tester,
+    ) async {
+      final link = _FakeLink(_busyFleet);
+
+      final engine = await _pumpDetail(
+        tester,
+        link,
+        liveBuses: true,
+        routeCode: _routeCodeBack,
+        directionId: 1,
+      );
+
+      expect(_busIds(engine), ['vehicle-b']);
+      await _leaveDetail(tester);
+    });
+
+    testWidgets('a bus drawn on one direction screen is not on the other', (
+      tester,
+    ) async {
+      final link = _FakeLink(_busyFleet);
+
+      final ida = await _pumpDetail(
+        tester,
+        link,
+        liveBuses: true,
+        directionId: 0,
+      );
+      final idaBuses = _busIds(ida).toSet();
+      await _leaveDetail(tester);
+      final back = await _pumpDetail(
+        tester,
+        link,
+        liveBuses: true,
+        routeCode: _routeCodeBack,
+        directionId: 1,
+      );
+      final backBuses = _busIds(back).toSet();
+
+      expect(idaBuses.intersection(backBuses), isEmpty);
+      expect(
+        {...idaBuses, ...backBuses},
+        {'vehicle-a', 'vehicle-b'},
+        reason: 'the stale report and the other route are in neither screen',
+      );
+      await _leaveDetail(tester);
+    });
+
+    testWidgets('a detail without direction keeps the buses of both', (
+      tester,
+    ) async {
+      final link = _FakeLink(_busyFleet);
+
+      final engine = await _pumpDetail(tester, link, liveBuses: true);
+
+      expect(_busIds(engine), unorderedEquals(['vehicle-a', 'vehicle-b']));
+      await _leaveDetail(tester);
+    });
+
+    testWidgets('a bus without direction is kept and the other filters '
+        'still apply', (tester) async {
+      final link = _FakeLink(
+        () => _fleet({
+          '1:1180': [
+            {
+              ..._vehicle('nodir', age: const Duration(minutes: 1)),
+              'trip': {'gtfsId': '1:trip-nodir'},
+            },
+            _vehicle('back', age: const Duration(minutes: 1), direction: 1),
+            _vehicle('stale', age: const Duration(minutes: 10)),
+          ],
+        }),
+      );
+
+      final engine = await _pumpDetail(
+        tester,
+        link,
+        liveBuses: true,
+        directionId: 0,
+      );
+
+      expect(_busIds(engine), ['vehicle-nodir']);
+      await _leaveDetail(tester);
+    });
+
+    testWidgets(
+      'a new detail of the other direction draws its own '
+      'direction, not the previous one (the restart in didUpdateWidget is defensive: the route loads once)',
+      (tester) async {
+        final engine = _FakeMapEngine();
+        final mapManager = _mapManager(engine);
+        final routingManager = _routingManager(_FakeLink(_busyFleet));
+        Widget app(String code, int direction) => KeyedSubtree(
+          key: ValueKey(code),
+          child: _detailApp(
+            mapManager,
+            routingManager,
+            liveBuses: true,
+            routeCode: code,
+            directionId: direction,
+          ),
+        );
+        await tester.pumpWidget(app(_routeCode, 0));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(_busIds(engine), ['vehicle-a']);
+
+        await tester.pumpWidget(app(_routeCodeBack, 1));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 10));
+
+        expect(_busIds(engine), ['vehicle-b']);
+        await _leaveDetail(tester);
+      },
+    );
 
     testWidgets('keeps polling every interval and stops once the detail is '
         'left', (tester) async {
