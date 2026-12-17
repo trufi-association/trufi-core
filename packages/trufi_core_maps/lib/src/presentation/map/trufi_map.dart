@@ -124,6 +124,11 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
   final Set<String> _loadedImages = {};
   final Map<String, Future<void>> _imageLoaders = {};
 
+  // Images that failed to load; skipped until the failure retry or a style
+  // load, so every sync does not spend the rasterization timeout on them.
+  final Set<String> _failedImageIds = {};
+  bool _imageFailedDuringSync = false;
+
   // Source tracking
   final Set<String> _initializedSources = {};
   final Map<String, int> _initializedLayerLevels = {};
@@ -141,6 +146,16 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
   int _sendGeneration = 0;
 
   static const int _maxConcurrentImageLoads = 5;
+
+  static const List<Duration> _failedSyncRetryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
+
+  // Consecutive retries after a failed sync; reset by a sync that completes.
+  int _failedSyncRetries = 0;
+  Timer? _failedSyncRetryTimer;
 
   // ──────────────────────────────────────────────
   // Lifecycle
@@ -181,6 +196,7 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
 
   @override
   void dispose() {
+    _failedSyncRetryTimer?.cancel();
     widget.controller?.detach(this);
     super.dispose();
   }
@@ -346,9 +362,26 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
     _syncPending = false;
 
     try {
+      _imageFailedDuringSync = false;
       final visibleLayers =
           widget.layers.where((l) => l.visible).toList(growable: false);
       await _syncLayers(visibleLayers);
+      if (_imageFailedDuringSync) {
+        _scheduleFailedSyncRetry();
+      } else if (_failedImageIds.isEmpty) {
+        // A sync that skipped still-failed images must not refill the budget.
+        _failedSyncRetries = 0;
+      }
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'trufi_core_maps',
+          context: ErrorDescription('while syncing the map layers'),
+        ),
+      );
+      _scheduleFailedSyncRetry();
     } finally {
       _syncInProgress = false;
       if (_syncPending && mounted) {
@@ -356,6 +389,22 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
         _runSync();
       }
     }
+  }
+
+  /// Retries with growing delays, at most [_failedSyncRetryDelays] times in a
+  /// row. Failed images are forgotten and the layers resent, so those images
+  /// are rasterized again.
+  void _scheduleFailedSyncRetry() {
+    if (!mounted || _failedSyncRetries >= _failedSyncRetryDelays.length) return;
+    final delay = _failedSyncRetryDelays[_failedSyncRetries++];
+    _failedSyncRetryTimer?.cancel();
+    _failedSyncRetryTimer = Timer(delay, () {
+      if (!mounted) return;
+      _failedImageIds.clear();
+      _sentFingerprints.clear();
+      _sendGeneration++;
+      _scheduleSync();
+    });
   }
 
   Future<void> _syncLayers(List<TrufiLayer> visibleLayers) async {
@@ -665,6 +714,7 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
       final imageId = marker.imageCacheKey ?? '${marker.widget.hashCode}';
       if (!_loadedImages.contains(imageId) &&
           !_imageLoaders.containsKey(imageId) &&
+          !_failedImageIds.contains(imageId) &&
           !toLoad.any((e) => e.$1 == imageId)) {
         toLoad.add((imageId, marker));
       }
@@ -687,12 +737,29 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
     TrufiMarker marker,
     MapLibreMapController ctl,
   ) async {
-    await _ensureImageLoaded(imageId, () async {
-      if (!mounted) return;
-      final bytes =
-          marker.widgetBytes ?? await ImageTool.widgetToBytes(marker, context);
-      await ctl.addImage(imageId, bytes);
-    });
+    try {
+      await _ensureImageLoaded(imageId, () async {
+        if (!mounted) return;
+        final bytes =
+            marker.widgetBytes ??
+            await ImageTool.widgetToBytes(marker, context);
+        if (!mounted) return;
+        await ctl.addImage(imageId, bytes);
+      });
+    } catch (error, stack) {
+      // One image that never loads must not keep the rest of its layer off
+      // the map: report it and let the layer be sent without it.
+      _failedImageIds.add(imageId);
+      _imageFailedDuringSync = true;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'trufi_core_maps',
+          context: ErrorDescription('while loading the map image $imageId'),
+        ),
+      );
+    }
   }
 
   Future<void> _ensureImageLoaded(
@@ -775,6 +842,9 @@ class _TrufiMapState extends State<TrufiMap> implements TrufiMapDelegate {
         _initializedLayerLevels.clear();
         _imageLoaders.clear();
         _loadedImages.clear();
+        _failedImageIds.clear();
+        _failedSyncRetryTimer?.cancel();
+        _failedSyncRetries = 0;
         _sourceInit.clear();
         _sentFingerprints.clear();
         _sendGeneration++;
